@@ -5,7 +5,6 @@ use crate::utils::*;
 use fit_launcher_cache::CacheManager;
 use fit_launcher_download_manager::aria2::Aria2WsClient;
 use fit_launcher_download_manager::manager::DownloadManager;
-use fit_launcher_download_manager::types::Aria2ConnState;
 use fit_launcher_scraping::{
     discovery::refresh_discovery_games, rebuild_search_index, scraping::run_all_scrapers,
     sitemap::download_all_sitemaps,
@@ -161,10 +160,7 @@ pub async fn start_app() -> anyhow::Result<()> {
                                             None,
                                         );
                                     }
-                                    if manager.is_empty().await {
-                                        aria_ws.lock().await.shutdown_if_owned().await;
-                                        manager.emit_aria2_status(Aria2ConnState::Idle, None);
-                                    }
+                                    manager.shutdown_if_empty().await;
 
                                     info!("Download subsystem spawn: starting dispatcher");
                                     fit_launcher_download_manager::dispatch::spawn_dispatcher(

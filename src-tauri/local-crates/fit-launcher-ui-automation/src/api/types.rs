@@ -92,6 +92,12 @@ impl InstallationJob {
             use fit_launcher_config::commands::get_installation_settings;
 
             let setup_path = self.setup_executable_path();
+            if !setup_path.is_file() {
+                return Err(crate::InstallationError::IOError(format!(
+                    "Setup executable not found: {}",
+                    setup_path.display()
+                )));
+            }
             info!("Setup path: {}", setup_path.display());
 
             // Install path: user's install folder (parent of download folder) + game slug
