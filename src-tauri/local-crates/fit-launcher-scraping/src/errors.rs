@@ -19,6 +19,9 @@ pub enum ScrapingError {
     #[error("General error: {0}")]
     GeneralError(String),
 
+    #[error("{0}")]
+    EmptySearchCatalog(String),
+
     #[error("HTTP status error: {0}")]
     HttpStatusCodeError(String),
 

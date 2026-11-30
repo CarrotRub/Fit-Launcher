@@ -21,14 +21,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 /// Download all sitemaps and store game URLs in the games table.
 pub async fn download_all_sitemaps(app: &AppHandle) -> Result<(), ScrapingError> {
     let client = CUSTOM_DNS_CLIENT.read().await.clone();
-    let sitemap_index = client
-        .get(BASE_URL)
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
+    let sitemap_index = fetch_sitemap(&client, BASE_URL).await?;
 
     let re = Regex::new(r"https://fitgirl-repacks\.site/post-sitemap(?:\d*)\.xml")?;
     let mut urls: Vec<String> = re
@@ -119,19 +112,35 @@ pub async fn download_all_sitemaps(app: &AppHandle) -> Result<(), ScrapingError>
     Ok(())
 }
 
+async fn fetch_sitemap(client: &Client, url: &str) -> Result<String, ScrapingError> {
+    fn request_error(error: reqwest::Error) -> ScrapingError {
+        if let Some(status) = error.status() {
+            ScrapingError::HttpStatusCodeError(status.to_string())
+        } else if error.is_timeout() {
+            ScrapingError::TimeoutError(error.to_string())
+        } else {
+            ScrapingError::from(error)
+        }
+    }
+
+    client
+        .get(url)
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(request_error)?
+        .text()
+        .await
+        .map_err(request_error)
+}
+
 /// Download and parse a sitemap XML file, returning extracted game URLs.
 async fn download_and_parse_sitemap(
     client: &Client,
     url: &str,
 ) -> Result<Vec<SearchIndexEntry>, ScrapingError> {
-    let content = client
-        .get(url)
-        .timeout(REQUEST_TIMEOUT)
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
+    let content = fetch_sitemap(client, url).await?;
     let entries = parse_sitemap_content(&content)?;
     if entries.is_empty() {
         return Err(ScrapingError::GeneralError(format!(
@@ -217,8 +226,8 @@ pub async fn build_search_index(app: &AppHandle) -> Result<(), ScrapingError> {
         let entries = db::get_all_games_for_search(&conn)?;
 
         if entries.is_empty() {
-            return Err(ScrapingError::GeneralError(
-                "No games in database. Run sitemap download first.".into(),
+            return Err(ScrapingError::EmptySearchCatalog(
+                "The game catalog is empty. Restart Fit Launcher to sync it again.".into(),
             ));
         }
 

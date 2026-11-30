@@ -27,15 +27,17 @@
     }
 
     .logo {
-      width: 400px;
-      height: 400px;
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
       object-fit: contain;
-      animation: spin 4s linear infinite;
     }
 
     .loading {
       width: 340px;
-      height: 230px;
+      min-height: 230px;
+      padding: 28px;
+      text-align: center;
       display: flex;
       flex-direction: column;
       justify-content: center;
@@ -69,6 +71,13 @@
       font-size: 13px;
       font-weight: 400;
       color: #969da6;
+    }
+
+    .hint {
+      margin: 4px 0 0;
+      color: #c6cdd4;
+      font-size: 13px;
+      line-height: 1.45;
     }
 
     .progress {
@@ -125,12 +134,60 @@
   <div class="loading" role="status">
     <div class="spinner" aria-hidden="true"></div>
     <span class="title">Fit Launcher</span>
-    <span class="subtitle">Starting up...</span>
+    <span class="subtitle" id="phase">Starting Fit Launcher…</span>
+    <p class="hint" id="network-hint" hidden>
+      Still waiting? Check whether FitGirl Repacks opens in your browser.
+      Once it loads, restart Fit Launcher to sync again.
+    </p>
     <div class="progress" aria-hidden="true"></div>
   </div>
 
   <script type="module">
     import { hideCharacterArtwork } from './src/stores/characterArtwork';
+    import { commands } from './src/bindings';
+    import { listen } from '@tauri-apps/api/event';
+
+    const phaseMessages = {
+      starting: 'Starting Fit Launcher…',
+      syncingSitemaps: 'Downloading the game catalog…',
+      updatingCatalog: 'Refreshing game lists…',
+      buildingIndex: 'Building the search index…',
+      finished: 'Opening Fit Launcher…',
+    };
+    const phaseLabel = document.getElementById('phase');
+    const phaseOrder = Object.keys(phaseMessages);
+    const progressBar = document.querySelector('.progress');
+    const hint = document.getElementById('network-hint');
+    let phase = 'starting';
+    let waiting = false;
+
+    function updateHint() {
+      hint.hidden = !waiting || !['starting', 'syncingSitemaps', 'updatingCatalog'].includes(phase);
+    }
+
+    function showPhase(progress) {
+      phase = progress.phase;
+      phaseLabel.textContent = phaseMessages[phase];
+      progressBar.style.setProperty('--stage-progress', `${(phaseOrder.indexOf(phase) + 1) * 20}%`);
+      updateHint();
+    }
+
+    setTimeout(() => {
+      waiting = true;
+      updateHint();
+    }, 8000);
+
+    if (window.__TAURI_INTERNALS__) {
+      let receivedEvent = false;
+      listen('catalog-startup-progress', ({ payload }) => {
+        receivedEvent = true;
+        showPhase(payload);
+      }).catch(error => console.error('Could not listen for startup progress:', error))
+        .then(() => commands.catalogStartupProgress())
+        .then(progress => {
+          if (!receivedEvent) showPhase(progress);
+        }).catch(error => console.error('Could not read startup progress:', error));
+    }
 
     if (!hideCharacterArtwork()) {
       const artwork = document.createElement('img');
@@ -139,7 +196,7 @@
       artwork.alt = 'Loading Fit Launcher';
 
       artwork.onload = () => {
-        document.querySelector('.loading')?.replaceWith(artwork);
+        document.querySelector('.spinner')?.replaceWith(artwork);
       };
 
       artwork.src = '/Square310x310Logo.png';

@@ -40,6 +40,9 @@ async cachedDownloadImage(imageUrl: string) : Promise<Result<string, CacheError>
     else return { error: e  as any, status: "error" };
 }
 },
+async catalogStartupProgress() : Promise<CatalogStartupProgress> {
+    return await TAURI_INVOKE("catalog_startup_progress");
+},
 async changeDnsSettings(settings: FitLauncherDnsConfig) : Promise<Result<null, SettingsConfigurationError>> {
     try {
     return { data: await TAURI_INVOKE("change_dns_settings", { settings }), status: "ok" };
@@ -765,6 +768,8 @@ export type CacheSettings = {
  * max image cache size, in bytes
  */
 cache_size?: number }
+export type CatalogStartupPhase = "starting" | "syncingSitemaps" | "updatingCatalog" | "buildingIndex" | "finished"
+export type CatalogStartupProgress = { phase: CatalogStartupPhase; searchError: string | null }
 export type Chat = { site_id: number; title: string; hash: string; identity: JsonValue | null; url: string; count_comment_all: number; count_comment_load: number; closed: boolean; format: number; root_id: number; fixed_comment: JsonValue | null }
 export type Comment = { id: number; text_template: string | null; data_create: string | null; user: User | null; raiting: Rating | null; attaches?: Attach[]; attaches_icons?: JsonValue[]; attaches_text: string | null; sort: JsonValue; edited: boolean | null; fixed: boolean | null; comment_type: number; answer_comment_root_id: number; answer_comment_count: number; answer_comment: AnswerComment | null }
 export type CommentData = { chat: Chat; comments: Comment[] }
@@ -880,7 +885,7 @@ export type JsonValue = null | boolean | number | string | JsonValue[] | Partial
 export type LegacyDownloadedGame = { torrentExternInfo: TorrentExternInfo; torrentIdx: string; torrentOutputFolder: string; torrentDownloadFolder: string; torrentFileList: string[]; checkboxesList: boolean; executableInfo: ExecutableInfo }
 export type QueueStatus = { queue: string[]; active: string | null }
 export type Rating = { id: number; val: number; user_val: number }
-export type ScrapingError = { type: "articleNotFound"; data: string } | { type: "reqwestError"; data: string } | { type: "selectorError"; data: string } | { type: "jsonError"; data: string } | { type: "generalError"; data: string } | { type: "httpStatusCodeError"; data: string } | { type: "ddsGuardError"; data: string } | { type: "timeoutError"; data: string } | { type: "ioerror"; data: string } | { type: "windowError"; data: string } | { type: "cookieError"; data: string } | { type: "urlParseError"; data: string } | { type: "regexError"; data: string } | { type: "semaphoreError"; data: string } | { type: "urlEncoder"; data: string }
+export type ScrapingError = { type: "articleNotFound"; data: string } | { type: "reqwestError"; data: string } | { type: "selectorError"; data: string } | { type: "jsonError"; data: string } | { type: "generalError"; data: string } | { type: "emptySearchCatalog"; data: string } | { type: "httpStatusCodeError"; data: string } | { type: "ddsGuardError"; data: string } | { type: "timeoutError"; data: string } | { type: "ioerror"; data: string } | { type: "windowError"; data: string } | { type: "cookieError"; data: string } | { type: "urlParseError"; data: string } | { type: "regexError"; data: string } | { type: "semaphoreError"; data: string } | { type: "urlEncoder"; data: string }
 export type SearchIndexEntry = { slug: string; title: string; href: string }
 export type SettingsConfigurationError = { message: string }
 export type TorrentApiError = { ApiConfigError: string } | "ConfigRetrievalError" | "AdminModeError" | { Aria2StartupError: string } | { ConfigurationError: string } | { InitError: string } | { IOError: string } | "LibrqbitError" | "MetadataError" | "TorrentNotFound" | "InvalidMagnet" | "UnexpectedTorrentState" | "ConfigChangeDuringDownload"

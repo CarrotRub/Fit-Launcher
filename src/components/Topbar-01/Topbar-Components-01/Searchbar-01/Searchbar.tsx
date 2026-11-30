@@ -43,7 +43,9 @@ export default function Searchbar(props: SearchbarProps) {
       filterResults(urlParameter);
     }
 
+    let receivedSearchStatus = false;
     const unlistenReady = await listen("search-index-ready", () => {
+      receivedSearchStatus = true;
       setIndexError(null);
       if (searchTerm().trim()) void filterResults(searchTerm());
     });
@@ -54,12 +56,25 @@ export default function Searchbar(props: SearchbarProps) {
     readyUnlisten = unlistenReady;
 
     const unlistenError = await listen<string>("search-index-error", (event) => {
+      receivedSearchStatus = true;
       if (searchResults().length === 0) {
         setIndexError(event.payload || "Search index error");
       }
     });
-    if (disposed) unlistenError();
-    else errorUnlisten = unlistenError;
+    if (disposed) {
+      unlistenError();
+      return;
+    }
+    errorUnlisten = unlistenError;
+
+    try {
+      const { searchError } = await commands.catalogStartupProgress();
+      if (!disposed && !receivedSearchStatus && searchError && searchResults().length === 0) {
+        setIndexError(searchError);
+      }
+    } catch (err) {
+      console.error("Could not read catalog startup status:", err);
+    }
   });
 
   onCleanup(() => {
@@ -259,7 +274,7 @@ export default function Searchbar(props: SearchbarProps) {
 
       {/* Error Message */}
       <Show when={indexError() !== null && !indexLoading()}>
-        <div class="absolute z-80 mt-2 w-full bg-red-500/10 border border-red-500/30 rounded-xl p-3 text-sm text-red-400">
+        <div role="status" class="absolute z-80 mt-2 w-full bg-popup-background border border-red-500/30 rounded-xl p-3 text-sm text-red-400">
           Search index unavailable: {indexError()}
         </div>
       </Show>

@@ -6,16 +6,109 @@ use fit_launcher_cache::CacheManager;
 use fit_launcher_download_manager::aria2::Aria2WsClient;
 use fit_launcher_download_manager::manager::DownloadManager;
 use fit_launcher_scraping::{
-    discovery::refresh_discovery_games, rebuild_search_index, scraping::run_all_scrapers,
-    sitemap::download_all_sitemaps,
+    discovery::refresh_discovery_games, errors::ScrapingError, rebuild_search_index,
+    scraping::run_all_scrapers, sitemap::download_all_sitemaps,
 };
 use fit_launcher_torrent::{LibrqbitSession, functions::TorrentSession};
 use fit_launcher_ui_automation::api::InstallationManager;
 use lru::LruCache;
+use specta::specta;
 use std::{num::NonZeroUsize, sync::Arc, time::Instant};
 use tauri::{Emitter, Manager, async_runtime::spawn};
 use tokio::sync::Mutex;
 use tracing::{error, info};
+
+#[derive(Clone, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+enum CatalogStartupPhase {
+    #[default]
+    Starting,
+    SyncingSitemaps,
+    UpdatingCatalog,
+    BuildingIndex,
+    Finished,
+}
+
+#[derive(Clone, Default, serde::Serialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogStartupProgress {
+    phase: CatalogStartupPhase,
+    search_error: Option<String>,
+}
+
+#[derive(Default)]
+pub struct CatalogStartupState(std::sync::Mutex<CatalogStartupProgress>);
+
+#[tauri::command]
+#[specta]
+pub fn catalog_startup_progress(
+    startup: tauri::State<'_, CatalogStartupState>,
+) -> CatalogStartupProgress {
+    startup
+        .0
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .clone()
+}
+
+fn report_catalog_progress(
+    app: &tauri::AppHandle,
+    phase: CatalogStartupPhase,
+    search_error: Option<String>,
+) {
+    let progress = CatalogStartupProgress {
+        phase,
+        search_error,
+    };
+    let startup = app.state::<CatalogStartupState>();
+    *startup.0.lock().unwrap_or_else(|error| error.into_inner()) = progress.clone();
+    let _ = app.emit_to("splashscreen", "catalog-startup-progress", progress);
+}
+
+fn search_startup_error(
+    index_error: &ScrapingError,
+    sync_errors: &[Option<&ScrapingError>],
+) -> String {
+    if matches!(index_error, ScrapingError::EmptySearchCatalog(_)) {
+        for error in sync_errors.iter().flatten() {
+            let detail = match error {
+                ScrapingError::TimeoutError(_) => "The catalog request timed out.".to_owned(),
+                ScrapingError::HttpStatusCodeError(status) => {
+                    format!("The catalog site returned HTTP {status}.")
+                }
+                ScrapingError::ReqwestError(_) => {
+                    "Fit Launcher could not connect to the catalog site.".to_owned()
+                }
+                _ => continue,
+            };
+            return format!(
+                "{detail} Check whether the site opens in your browser, then restart Fit Launcher."
+            );
+        }
+    }
+    index_error.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_catalog_shows_the_network_failure_instead_of_the_empty_index() {
+        let empty = ScrapingError::EmptySearchCatalog("Catalog is empty".into());
+        let timeout = ScrapingError::TimeoutError("request timed out".into());
+        let gateway = ScrapingError::HttpStatusCodeError("504 Gateway Timeout".into());
+        let database = ScrapingError::IOError("database is locked".into());
+
+        assert!(search_startup_error(&empty, &[Some(&timeout)]).contains("timed out"));
+        assert!(search_startup_error(&empty, &[None, Some(&gateway)]).contains("HTTP 504"));
+        assert_eq!(search_startup_error(&empty, &[None]), "Catalog is empty");
+        assert_eq!(
+            search_startup_error(&database, &[Some(&timeout)]),
+            database.to_string(),
+        );
+    }
+}
 
 pub async fn start_app() -> anyhow::Result<()> {
     info!("start_app: starting");
@@ -60,6 +153,7 @@ pub async fn start_app() -> anyhow::Result<()> {
     // CRITICAL: single-instance plugin MUST be the FIRST plugin registered.
     // Otherwise it may not work reliably on Windows.
     let builder = tauri::Builder::default()
+        .manage(CatalogStartupState::default())
         .plugin(tauri_plugin_single_instance::init(|app, args, cwd| {
             info!(
                 "Single instance: Another instance attempted with args={:?} cwd={:?}",
@@ -187,27 +281,43 @@ pub async fn start_app() -> anyhow::Result<()> {
                     local.block_on(&rt, async move {
                         let start = Instant::now();
 
-                        // Phase 1: Download sitemaps (populates game URLs in database)
+                        report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::SyncingSitemaps, None);
                         info!("Phase 1: Syncing sitemap data...");
-                        if let Err(e) = download_all_sitemaps(&app_for_scrapers).await {
-                            error!("Sitemap sync failed: {:#?}", e);
+                        let sitemap_error = download_all_sitemaps(&app_for_scrapers).await.err();
+                        if let Some(error) = &sitemap_error {
+                            error!("Sitemap sync failed: {error:#?}");
                         }
 
-                        // Phase 2: Run scrapers (fills UI categories)
+                        report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::UpdatingCatalog, None);
                         info!("Phase 2: Updating game categories...");
-                        if let Err(e) = run_all_scrapers(app_for_scrapers.clone()).await {
-                            error!("Scrapers failed: {:#?}", e);
+                        let category_error = run_all_scrapers(app_for_scrapers.clone()).await.err();
+                        if let Some(error) = &category_error {
+                            error!("Scrapers failed: {error:#?}");
                         }
 
-                        // Phase 3: Build search index from sitemap and category data
+                        report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::BuildingIndex, None);
                         info!("Phase 3: Building search index...");
-                        if let Err(e) = rebuild_search_index(app_for_scrapers.clone()).await {
-                            error!("Search index build failed: {:#?}", e);
-                            if let Some(main) = app_for_scrapers.get_window("main") {
-                                let _ = main.emit("search-index-error", e.to_string());
+                        let search_error = rebuild_search_index(app_for_scrapers.clone())
+                            .await
+                            .err()
+                            .map(|error| {
+                                error!("Search index build failed: {error:#?}");
+                                search_startup_error(
+                                    &error,
+                                    &[sitemap_error.as_ref(), category_error.as_ref()],
+                                )
+                            });
+                        report_catalog_progress(
+                            &app_for_scrapers,
+                            CatalogStartupPhase::Finished,
+                            search_error.clone(),
+                        );
+                        if let Some(main) = app_for_scrapers.get_window("main") {
+                            if let Some(error) = search_error {
+                                let _ = main.emit("search-index-error", error);
+                            } else {
+                                let _ = main.emit("search-index-ready", ());
                             }
-                        } else if let Some(main) = app_for_scrapers.get_window("main") {
-                            let _ = main.emit("search-index-ready", ());
                         }
 
                         // Show main window
