@@ -33,20 +33,16 @@ export default function createAddLocalGamePopup(props: AddLocalGamePopupProps) {
     }
 
     try {
-      console.log(link)
-      await cache.getSingularGameInfo(link)
+      await cache.getSingularGameInfo(link);
 
       const gameResult = await cache.getSingularGameLocal(link);
+      if (gameResult.status === "error") throw gameResult.error.data;
 
-      if (gameResult.status === "ok") {
-        const newGame = library.gameToDownloadedGame(gameResult.data);
-        await library.addDownloadedGame(newGame)
+      const newGame = library.gameToDownloadedGame(gameResult.data);
+      const saved = await library.addDownloadedGame(newGame);
+      if (saved.status === "error") throw saved.error;
 
-        if (props.action) await props.action(newGame);
-      } else {
-        await showError(gameResult.error.data, "Error");
-      }
-
+      await props.action?.(newGame);
       await message("Game added to Library successfully", {
         title: "FitLauncher",
         kind: "info",

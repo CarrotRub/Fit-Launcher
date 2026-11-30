@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use fit_launcher_scraping::db::extract_slug;
 use fit_launcher_scraping::structs::Game;
@@ -9,6 +9,16 @@ use uuid::Uuid;
 
 use crate::InstallationError;
 
+pub const SETUP_EXECUTABLE_NAMES: [&str; 3] =
+    ["setup-FIXED.exe", "setup-fixed-ost.exe", "setup.exe"];
+
+pub fn find_setup_in(folder: &Path) -> Option<PathBuf> {
+    SETUP_EXECUTABLE_NAMES
+        .iter()
+        .map(|name| folder.join(name))
+        .find(|path| path.is_file())
+}
+
 #[derive(Clone)]
 pub struct InstallationJob {
     pub id: Uuid,
@@ -18,6 +28,7 @@ pub struct InstallationJob {
     pub cancel_emitter: CancellationToken,
     pub game: Game,
     pub path: PathBuf,
+    pub setup_override: Option<PathBuf>,
 }
 
 impl InstallationJob {
@@ -63,16 +74,10 @@ impl InstallationJob {
     }
 
     pub fn setup_executable_path(&self) -> PathBuf {
-        let mut setup_executable_path = self.path.join("setup.exe");
-
-        for fixed in ["setup-fixed-ost.exe", "setup-FIXED.exe"] {
-            let fixed_setup = self.path.join(fixed);
-            if fixed_setup.exists() {
-                setup_executable_path = fixed_setup;
-            }
-        }
-
-        setup_executable_path
+        self.setup_override
+            .clone()
+            .or_else(|| find_setup_in(&self.path))
+            .unwrap_or_else(|| self.path.join("setup.exe"))
     }
 
     #[cfg_attr(not(windows), allow(unused))]
@@ -192,7 +197,11 @@ impl InstallationJob {
             // Emit hook started event for frontend
             let _ = app_handle.emit(
                 "setup::hook::started",
-                serde_json::json!({ "id": job_id_str.clone(), "success": true }),
+                serde_json::json!({
+                    "id": job_id_str,
+                    "download_id": self.download_id,
+                    "success": true
+                }),
             );
 
             // Monitor events and emit to Tauri
@@ -343,8 +352,10 @@ impl InstallationJob {
                 "setup::hook::stopped",
                 serde_json::json!({
                     "id": job_id_str,
+                    "download_id": self.download_id,
                     "success": success,
-                    "install_path": install_path_received.clone()
+                    "install_path": install_path_received.clone(),
+                    "download_path": setup_path.parent()
                 }),
             );
 

@@ -32,11 +32,14 @@ export default function PathInput(props: PathInputProps) {
 
     const openFileDialog = async () => {
         try {
+            const initialPath = props.initialPath && await exists(props.initialPath).catch(() => false)
+                ? props.initialPath
+                : undefined;
             const selected = await open({
                 directory: props.isDirectory,
                 filters: props.filters,
                 multiple: props.multipleFiles,
-                defaultPath: props.value || undefined,
+                defaultPath: props.value || initialPath,
             });
 
             if (selected) {

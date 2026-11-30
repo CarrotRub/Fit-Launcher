@@ -29,6 +29,7 @@ impl InstallationManager {
         game: Game,
         download_path: PathBuf,
         download_id: Option<Uuid>,
+        setup_override: Option<PathBuf>,
     ) -> Uuid {
         let id = Uuid::new_v4();
         let job = InstallationJob {
@@ -37,6 +38,7 @@ impl InstallationManager {
             cancel_emitter: CancellationToken::new(),
             game,
             path: download_path,
+            setup_override,
         };
 
         self.jobs.write().await.insert(id, Arc::new(job));

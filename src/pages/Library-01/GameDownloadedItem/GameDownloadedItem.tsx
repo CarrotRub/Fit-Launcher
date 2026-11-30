@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { createResource, createSignal, For, Show } from "solid-js";
 import { message } from "@tauri-apps/plugin-dialog";
 import { showError } from "../../../helpers/error";
 import { Play, Settings, Info, Trash2, BookmarkPlus } from "lucide-solid";
@@ -31,6 +31,30 @@ export default function GameDownloadedItem(props: {
   const [expandedGame, setExpandedGame] = createSignal<string | null>(null);
   const navigate = useNavigate();
 
+  const [availableExecutables, { refetch: refreshExecutables }] = createResource(
+    () => [...new Set(props.downloadedGamesList()
+      .map(game => game.executable_info.executable_path)
+      .filter(Boolean))],
+    async (paths) => {
+      try {
+        return new Set(paths.length ? await commands.availableGameExecutables(paths) : []);
+      } catch (err) {
+        console.error("Could not check Library executables:", err);
+        return null;
+      }
+    },
+  );
+
+  const canPlay = (game: DownloadedGame) =>
+    availableExecutables()?.has(game.executable_info.executable_path) ?? false;
+
+  const executableStatus = (game: DownloadedGame) => {
+    if (!game.executable_info.executable_path) return "Setup Required";
+    if (availableExecutables.loading) return "Checking executable…";
+    if (availableExecutables() === null) return "Could Not Check Executable";
+    return canPlay(game) ? "Ready to Play" : "Executable Missing";
+  };
+
   async function handleGameClick(gameTitle: string, gameHref: string) {
     if (!clicked()) {
       setClicked(true);
@@ -41,18 +65,8 @@ export default function GameDownloadedItem(props: {
     }
   }
 
-  const getExecutableInfo = async (path: string, folder: string) => {
-    try {
-      const info = await api.getExecutableInfo(path, folder);
-      return info;
-    } catch (err) {
-      await showError(err, "Error");
-      return null;
-    }
-  };
-
   const addExecutablePath = async (game: DownloadedGame) => {
-    const folder = game.installation_info.output_folder.replace(" [FitGirl Repack]", "");
+    const folder = game.installation_info.output_folder;
     createPathInputPopup({
       infoTitle: "Select game executable",
       infoMessage: "Choose the .exe file for this game",
@@ -63,10 +77,19 @@ export default function GameDownloadedItem(props: {
       placeholder: "Executable Path",
       infoFooter: "",
       action: async (path: string) => {
-        const info = await getExecutableInfo(path, folder);
-        if (info) {
-          await api.updateGameExecutableInfo(game.title, info);
-          props.onGameInfoUpdate?.(game.title, info);
+        try {
+          const info = await api.getExecutableInfo(path, folder);
+          if (!info) throw new Error("Choose an executable file that exists.");
+
+          const updatedInfo = {
+            ...info,
+            executable_play_time: game.executable_info.executable_play_time,
+          };
+          const saved = await api.updateGameExecutableInfo(game.title, updatedInfo);
+          if (saved.status === "error") throw saved.error;
+          props.onGameInfoUpdate?.(game.title, updatedInfo);
+        } catch (err) {
+          await showError(err, "Could not save the executable");
         }
       }
     });
@@ -80,7 +103,8 @@ export default function GameDownloadedItem(props: {
         try {
           await api.runExecutable(path);
         } catch (err) {
-          await showError(err, "Error");
+          void refreshExecutables();
+          await showError(err, "Could not launch the game");
         }
       },
     });
@@ -170,9 +194,9 @@ export default function GameDownloadedItem(props: {
 
                     <div class={`
                       absolute top-2 left-2 px-2 py-1 rounded-full text-xs font-medium border-1 border-accent
-                      ${game.executable_info?.executable_path ? "bg-secondary-30 text-primary" : "bg-secondary-30 text-accent"}
+                      ${canPlay(game) ? "bg-secondary-30 text-primary" : "bg-secondary-30 text-accent"}
                     `}>
-                      {game.executable_info?.executable_path ? "Ready" : "Setup Required"}
+                      {executableStatus(game)}
                     </div>
                   </div>
 
@@ -188,14 +212,15 @@ export default function GameDownloadedItem(props: {
                     </div>
 
                     <div class="flex items-center justify-between mt-3">
-                      <Show when={game.executable_info?.executable_path} fallback={
+                      <Show when={canPlay(game)} fallback={
                         <button
                           class="p-1.5 rounded-full bg-secondary-20 hover:bg-secondary-30 text-muted transition-colors"
                           onClick={(e) => {
                             e.stopPropagation();
                             addExecutablePath(game);
                           }}
-                          title="Setup"
+                          title="Locate executable"
+                          aria-label="Locate executable"
                         >
                           <Settings class="size-4" />
                         </button>
@@ -263,11 +288,11 @@ export default function GameDownloadedItem(props: {
                     />
 
                     {/* Status Badge */}
-                    <div class={`absolute top-2 left-2 px-3 py-1 rounded-full text-xs font-medium ${game.executable_info
+                    <div class={`absolute top-2 left-2 px-3 py-1 rounded-full text-xs font-medium ${canPlay(game)
                       ? "bg-accent/90 text-background"
                       : "bg-secondary-30 text-text"
                       }`}>
-                      {game.executable_info.executable_path !== "" ? "Ready to Play" : "Setup Required"}
+                      {executableStatus(game)}
                     </div>
                   </div>
 
@@ -333,9 +358,9 @@ export default function GameDownloadedItem(props: {
 
                     {/* Play Button */}
                     <div class="flex justify-end ">
-                      <Show when={game.executable_info.executable_path !== ""}
+                      <Show when={canPlay(game)}
                         fallback={
-                          <Button size="sm" label="Set Up" icon={<Settings class="w-4 h-4" />} onClick={(e) => {
+                          <Button size="sm" label="Locate executable" icon={<Settings class="w-4 h-4" />} onClick={(e) => {
                             e.stopPropagation();
                             addExecutablePath(game);
                           }} />

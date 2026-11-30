@@ -9,7 +9,9 @@ import { message } from "@tauri-apps/plugin-dialog";
  */
 export async function handleInstallerError(err: unknown) {
     if (typeof err === "object" && err !== null) {
-        if ("Io" in err) {
+        if ("IOError" in err) {
+            await message(String(err.IOError), { kind: "error", title: "Installation Error" });
+        } else if ("Io" in err) {
             await message(`A file system error occurred:\n${(err as { Io: string }).Io}`, {
                 kind: "error",
                 title: "IO Error",

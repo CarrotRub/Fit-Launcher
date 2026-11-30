@@ -1,6 +1,6 @@
 import { message } from "@tauri-apps/plugin-dialog";
 import { DownloadSettingsApi, GlobalSettingsApi } from "../settings/api";
-import { commands, ExclusionCleanupPolicy, Job } from "../../bindings";
+import { commands, ExclusionCleanupPolicy, Job, Result } from "../../bindings";
 import { listen, emit } from "@tauri-apps/api/event";
 import { LibraryApi } from "../library/api";
 import { handleInstallerError } from "../../helpers/installer-error";
@@ -43,20 +43,17 @@ class InstallerService {
     this.started = true;
 
     listen("setup::hook::started", (event) => {
-      const payload = event.payload as { id: string; success: boolean };
+      const payload = event.payload as { id: string; download_id?: string };
+      const job = payload.download_id && this.pendingJobs.get(payload.download_id);
+      if (!job) return;
 
-      for (const [jobId, job] of this.pendingJobs.entries()) {
-        if (jobId === payload.id) {
-          this.activeInstalls.set(payload.id, job);
-          this.installingJobs.add(job.id);
-          this.pendingJobs.delete(jobId);
-          emit("installer::state::changed", {
-            jobId: job.id,
-            state: "installing",
-          });
-          break;
-        }
-      }
+      this.activeInstalls.set(payload.id, job);
+      this.installingJobs.add(job.id);
+      this.pendingJobs.delete(job.id);
+      void emit("installer::state::changed", {
+        jobId: job.id,
+        state: "installing",
+      });
     });
 
     listen("download::job_completed", async (event) => {
@@ -64,8 +61,9 @@ class InstallerService {
       if (
         !job.id ||
         this.installedGames.has(job.id) ||
-        job.status!.total_length <= 0 ||
-        job.status!.completed_length <= 0
+        !job.status ||
+        job.status.total_length <= 0 ||
+        job.status.completed_length <= 0
       )
         return;
 
@@ -83,12 +81,18 @@ class InstallerService {
     listen("setup::hook::stopped", async (event) => {
       const payload = event.payload as {
         id: string;
+        download_id?: string;
         success: boolean;
         install_path?: string;
+        download_path?: string;
       };
 
-      const job = this.activeInstalls.get(payload.id);
+      const job = this.activeInstalls.get(payload.id)
+        ?? (payload.download_id ? this.pendingJobs.get(payload.download_id) : undefined);
       if (!job) return;
+
+      this.activeInstalls.delete(payload.id);
+      this.pendingJobs.delete(job.id);
 
       console.log(
         `[Installer] Hook stopped: ${job.game.title}, success=${payload.success}`
@@ -106,6 +110,12 @@ class InstallerService {
           const lib_api = new LibraryApi();
           const dwlnd_game = lib_api.gameToDownloadedGame(job.game);
 
+          dwlnd_game.installation_info = {
+            download_folder: payload.download_path ?? job.job_path,
+            file_list: [],
+            output_folder: payload.install_path ?? "",
+          };
+
           if (payload.install_path) {
             try {
               const exePath = await commands.findGameExecutable(
@@ -118,11 +128,6 @@ class InstallerService {
                 );
                 if (execInfo) {
                   dwlnd_game.executable_info = execInfo;
-                  dwlnd_game.installation_info = {
-                    download_folder: job.job_path,
-                    file_list: [],
-                    output_folder: payload.install_path,
-                  };
                 }
               }
             } catch (err) {
@@ -130,7 +135,13 @@ class InstallerService {
             }
           }
 
-          await lib_api.addDownloadedGame(dwlnd_game);
+          const saved = await lib_api.addDownloadedGame(dwlnd_game);
+          if (saved.status === "error") {
+            await message(`The game installed, but could not be saved to the Library: ${saved.error}`, {
+              title: "Fit Launcher",
+              kind: "warning",
+            });
+          }
 
           if (settings.auto_clean) {
             await commands.dmRemove(job.id);
@@ -157,38 +168,41 @@ class InstallerService {
         this.lastErrors.delete(job.id);
       }
 
-      this.activeInstalls.delete(payload.id);
     });
   }
 
-  async handle(job: Job) {
-    const settings = await GlobalSettingsApi.getInstallationSettings();
-    if (!settings.auto_install) return;
-
+  async startTrackedInstall<T, E>(
+    job: Job,
+    start: () => Promise<Result<T, E>>,
+  ): Promise<Result<T, E>> {
     this.pendingJobs.set(job.id, job);
-
     try {
-      let result;
-
-      if (job.source === "Torrent") {
-        result = await commands.dmRunAutomateSetupInstall(job);
-
-        if (result.status === "error") {
-          this.pendingJobs.delete(job.id);
-          await handleInstallerError(result.error);
-          return;
-        }
-      } else {
-        result = await commands.dmExtractAndInstall(job, settings.auto_clean);
-
-        if (result.status === "error") {
-          this.pendingJobs.delete(job.id);
-          await handleInstallerError(result.error);
-          return;
-        }
-      }
+      const result = await start();
+      if (result.status === "error") this.pendingJobs.delete(job.id);
+      return result;
     } catch (err) {
       this.pendingJobs.delete(job.id);
+      throw err;
+    }
+  }
+
+  async handle(job: Job, manual = false) {
+    const settings = await GlobalSettingsApi.getInstallationSettings();
+    if (!manual && !settings.auto_install) return;
+
+    try {
+      if (job.source === "Torrent") {
+        const result = await this.startTrackedInstall(job, () => commands.dmRunAutomateSetupInstall(job));
+        if (result.status === "error") await handleInstallerError(result.error);
+      } else {
+        const result = await this.startTrackedInstall(
+          job,
+          () => commands.dmExtractAndInstall(job, settings.auto_clean),
+        );
+        if (result.status === "error") await handleInstallerError(result.error);
+      }
+    } catch (err) {
+      console.error("[Installer] Could not start installation:", err);
     }
   }
 
@@ -208,7 +222,7 @@ class InstallerService {
   async retryInstall(job: Job): Promise<void> {
     this.clearFailedState(job.id);
     this.installedGames.delete(job.id);
-    await this.handle(job);
+    await this.handle(job, true);
   }
 }
 

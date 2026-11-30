@@ -22,7 +22,14 @@ const libraryAPI = new LibraryApi();
 function Library() {
   const [collectionList, setCollectionList] = createSignal<Record<string, Game[]>>({});
   const [downloadedGamesList, setDownloadedGamesList] = createSignal<DownloadedGame[]>([]);
-  const [layoutType, setLayoutType] = createSignal<LayoutType>("column");
+  const [layoutType, setLayoutType] = createSignal<LayoutType>(
+    localStorage.getItem("library-layout") === "row" ? "row" : "column",
+  );
+
+  function selectLayout(layout: LayoutType) {
+    setLayoutType(layout);
+    localStorage.setItem("library-layout", layout);
+  }
 
   onMount(async () => {
     try {
@@ -182,7 +189,7 @@ function Library() {
                   ? "text-accent"
                   : "text-muted hover:text-text"
                   }`}
-                onClick={() => setLayoutType("column")}
+                onClick={() => selectLayout("column")}
               >
                 <ListCollapse class="size-5" />
                 <Show when={layoutType() === "column"}>
@@ -198,7 +205,7 @@ function Library() {
                   ? "text-accent"
                   : "text-muted hover:text-text"
                   }`}
-                onClick={() => setLayoutType("row")}
+                onClick={() => selectLayout("row")}
               >
                 <Grid2X2Plus class="size-5" />
                 <Show when={layoutType() === "row"}>

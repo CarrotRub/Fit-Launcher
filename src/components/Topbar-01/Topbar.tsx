@@ -1,8 +1,9 @@
 import { A } from "@solidjs/router";
 import { Compass, Download, Home, Library, Maximize2, Minimize2, Minus, Settings, X } from "lucide-solid";
-import { createSignal, onMount, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import Searchbar from "./Topbar-Components-01/Searchbar-01/Searchbar";
 import { listen, Event } from "@tauri-apps/api/event";
+import { LogicalSize } from "@tauri-apps/api/window";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { sendNotification, isPermissionGranted, requestPermission } from "@tauri-apps/plugin-notification";
 import createBasicChoicePopup from "../../Pop-Ups/Basic-Choice-PopUp/Basic-Choice-PopUp";
@@ -19,6 +20,33 @@ export default function Topbar() {
   };
 
   const appWindow = getCurrentWebviewWindow();
+  const windowSizeKey = "main-window-size";
+  let unlistenResize: (() => void) | undefined;
+  let resizeVersion = 0;
+  let disposed = false;
+
+  async function restoreWindowSize() {
+    const saved = localStorage.getItem(windowSizeKey);
+    if (!saved) return;
+
+    try {
+      const [width, height] = saved.split(",").map(Number);
+      if (!(Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0)) {
+        return;
+      }
+      await appWindow.setSize(new LogicalSize(
+        Math.min(width, screen.availWidth || width),
+        Math.min(height, screen.availHeight || height),
+      ));
+    } catch (err) {
+      console.warn("Could not restore the main window size:", err);
+    }
+  }
+
+  onCleanup(() => {
+    disposed = true;
+    unlistenResize?.();
+  });
 
   async function handleWindowClose() {
     const settings = await GlobalSettingsApi.getGamehubSettings();
@@ -98,13 +126,31 @@ export default function Topbar() {
 
 
   onMount(async () => {
+    await restoreWindowSize();
+    if (disposed) return;
     setIsMaximized(await appWindow.isMaximized());
     setIsFullscreen(await appWindow.isFullscreen());
 
-    const unlistenResize = await appWindow.onResized(async () => {
-      setIsFullscreen(await appWindow.isFullscreen());
-      setIsMaximized(await appWindow.isMaximized());
+    const stop = await appWindow.onResized(async ({ payload }) => {
+      const version = ++resizeVersion;
+      const [fullscreen, maximized, minimized, scale] = await Promise.all([
+        appWindow.isFullscreen(), appWindow.isMaximized(), appWindow.isMinimized(),
+        appWindow.scaleFactor(),
+      ]);
+      if (disposed || version !== resizeVersion) return;
+      setIsFullscreen(fullscreen);
+      setIsMaximized(maximized);
+
+      const { width, height } = payload.toLogical(scale);
+      if (!fullscreen && !maximized && !minimized && width > 0 && height > 0) {
+        localStorage.setItem(windowSizeKey, `${width},${height}`);
+      }
     });
+    if (disposed) {
+      stop();
+      return;
+    }
+    unlistenResize = stop;
 
     document.addEventListener("keydown", async (e) => {
       if (e.key === "F11") {
@@ -125,9 +171,6 @@ export default function Topbar() {
       console.error('Scraping failed:', event.payload.message);
     });
 
-    return () => {
-      unlistenResize();
-    };
   });
 
   return (

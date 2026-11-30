@@ -43,6 +43,18 @@ pub async fn decrypt_torrent_from_paste(
     Ok(torrent)
 }
 
+/// The directory name aria2 uses for a multi-file torrent.
+pub fn torrent_directory_name(bytes: &[u8]) -> Option<String> {
+    let torrent = torrent_from_bytes::<librqbit_buffers::ByteBuf>(bytes).ok()?;
+    torrent.info.files.as_ref()?;
+    let name = std::str::from_utf8(torrent.info.name.as_ref()?.0).ok()?;
+    let mut components = Path::new(name).components();
+    match (components.next(), components.next()) {
+        (Some(std::path::Component::Normal(_)), None) => Some(name.to_owned()),
+        _ => None,
+    }
+}
+
 pub async fn list_torrent_files_local(torrent: Vec<u8>) -> Result<Vec<FileInfo>, String> {
     let torrent =
         torrent_from_bytes::<librqbit_buffers::ByteBuf>(&torrent).map_err(|e| e.to_string())?;

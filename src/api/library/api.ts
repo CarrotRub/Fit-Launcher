@@ -67,7 +67,8 @@ export class LibraryApi {
   }
 
   async runExecutable(path: string): Promise<void> {
-    return await commands.startExecutable(path);
+    const result = await commands.startExecutable(path);
+    if (result.status === "error") throw result.error;
   }
 
   async getExecutableInfo(

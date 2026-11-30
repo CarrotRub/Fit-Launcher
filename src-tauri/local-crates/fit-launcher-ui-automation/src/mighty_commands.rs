@@ -19,8 +19,14 @@ use crate::{
 /// elevation automatically if the executable requires it.
 #[tauri::command]
 #[specta]
-pub fn start_executable(path: String) {
+pub fn start_executable(path: String) -> Result<(), String> {
     let path = PathBuf::from(path);
+    if !path.is_file() {
+        return Err(format!(
+            "The executable could not be found at {}.",
+            path.display()
+        ));
+    }
 
     #[cfg(target_os = "windows")]
     {
@@ -50,21 +56,20 @@ pub fn start_executable(path: String) {
         };
 
         let result_code = result.0 as isize;
-        if result_code > 32 {
-            info!("Executable launched via shell: {}", path.display());
-        } else {
-            error!(
-                "Failed to launch {path:?} via shell, error code: {}",
+        if result_code <= 32 {
+            return Err(format!(
+                "Windows could not launch {} (error {}).",
+                path.display(),
                 result_code
-            );
+            ));
         }
+
+        info!("Executable launched via shell: {}", path.display());
+        Ok(())
     }
 
-    #[cfg(target_os = "linux")]
-    // TODO: WINEPREFIX + wine command configuration
-    // by allowing custom commands, `protonrun` e.g. should be supported automatically
-    // Add usage of wine + check beforehand with Flatpak if steamos
-    {}
+    #[cfg(not(target_os = "windows"))]
+    Err("Launching games from the Library is currently supported on Windows.".into())
 }
 
 #[tauri::command]

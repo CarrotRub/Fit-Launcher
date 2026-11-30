@@ -29,6 +29,9 @@ async aria2GlobalStat() : Promise<Result<GlobalStat, Aria2Error>> {
     else return { error: e  as any, status: "error" };
 }
 },
+async availableGameExecutables(paths: string[]) : Promise<string[]> {
+    return await TAURI_INVOKE("available_game_executables", { paths });
+},
 async cachedDownloadImage(imageUrl: string) : Promise<Result<string, CacheError>> {
     try {
     return { data: await TAURI_INVOKE("cached_download_image", { imageUrl }), status: "ok" };
@@ -686,8 +689,13 @@ async setCapacity(newCapacity: number) : Promise<Result<null, CacheError>> {
  * Uses ShellExecuteW to delegate to the Windows shell, which handles UAC
  * elevation automatically if the executable requires it.
  */
-async startExecutable(path: string) : Promise<void> {
-    await TAURI_INVOKE("start_executable", { path });
+async startExecutable(path: string) : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("start_executable", { path }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
 },
 async stopGetGamesImages() : Promise<void> {
     await TAURI_INVOKE("stop_get_games_images");

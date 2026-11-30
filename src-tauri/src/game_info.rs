@@ -22,15 +22,29 @@ fn dir_size(path: impl Into<PathBuf>) -> io::Result<u64> {
 
 #[tauri::command]
 #[specta]
+pub async fn available_game_executables(paths: Vec<String>) -> Vec<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .filter(|path| std::path::Path::new(path).is_file())
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
+#[tauri::command]
+#[specta]
 pub fn executable_info_discovery(
     path_to_exe: String,
     path_to_folder: PathBuf,
 ) -> Option<ExecutableInfo> {
     let metadata = fs::metadata(&path_to_exe).ok()?;
+    if !metadata.is_file() {
+        return None;
+    }
 
-    let total_size = dir_size(path_to_folder).unwrap_or(0);
-
-    let executable_disk_size = total_size;
+    let executable_disk_size = dir_size(path_to_folder).unwrap_or_else(|_| metadata.len());
 
     fn system_time_to_naive_date(system_time: SystemTime) -> Option<NaiveDate> {
         let duration_since_epoch = system_time.duration_since(UNIX_EPOCH).ok()?;
