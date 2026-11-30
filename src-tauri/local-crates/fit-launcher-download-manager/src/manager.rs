@@ -14,9 +14,10 @@ use serde_json::Value;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::RwLock as StdRwLock;
 use std::time::{Duration, Instant};
 use tauri::{Emitter, State};
-use tokio::sync::RwLock;
+use tokio::sync::{Mutex, RwLock};
 use tracing::{debug, error, info};
 use uuid::Uuid;
 
@@ -37,6 +38,8 @@ pub struct DownloadManager {
     /// Lock order: read job data under jobs lock then immediatly release lock before RPC
     jobs: Arc<RwLock<HashMap<JobId, Job>>>,
     save: Arc<SaveDebouncer>,
+    // Serialize queue mutations with aria2 recovery and idle shutdown.
+    lifecycle: Mutex<()>,
 
     /// gid -> JobId index
     gid_index: RwLock<HashMap<Gid, JobId>>,
@@ -49,6 +52,7 @@ pub struct DownloadManager {
     pub aria_cfg: FitLauncherConfigAria2,
     /// Librqbit session owned here to regenerate metadata when needed
     torrent_session: Arc<LibrqbitSession>,
+    aria_status: StdRwLock<Aria2StatusEvent>,
 }
 
 //todo: make it DRY
@@ -78,6 +82,7 @@ impl DownloadManager {
             aria,
             jobs,
             save,
+            lifecycle: Mutex::new(()),
             gid_index: RwLock::new(HashMap::new()),
             infohash_index: RwLock::new(HashMap::new()),
             last_emit: RwLock::new(HashMap::new()),
@@ -85,11 +90,58 @@ impl DownloadManager {
             tauri_handle: handle,
             aria_cfg,
             torrent_session: librqbit_sess,
+            aria_status: StdRwLock::new(Aria2StatusEvent {
+                state: Aria2ConnState::Reconnecting,
+                message: None,
+            }),
         })
     }
 
     pub async fn request_save_debounced(&self) {
         self.save.request_save().await;
+    }
+
+    pub async fn is_empty(&self) -> bool {
+        self.jobs.read().await.is_empty()
+    }
+
+    pub async fn shutdown_if_empty(&self) {
+        let _lifecycle = self.lifecycle.lock().await;
+        self.shutdown_if_empty_locked().await;
+    }
+
+    async fn shutdown_if_empty_locked(&self) {
+        if self.is_empty().await {
+            self.aria.lock().await.shutdown_if_owned().await;
+            self.emit_aria2_status(Aria2ConnState::Idle, None);
+        }
+    }
+
+    pub fn emit_aria2_status(&self, state: Aria2ConnState, message: Option<String>) {
+        let status = Aria2StatusEvent { state, message };
+        match self.aria_status.write() {
+            Ok(mut current) => *current = status.clone(),
+            Err(e) => *e.into_inner() = status.clone(),
+        }
+        let _ = self.tauri_handle.emit("download::aria2_status", status);
+    }
+
+    pub fn aria2_status(&self) -> Aria2StatusEvent {
+        self.aria_status
+            .read()
+            .map(|s| s.clone())
+            .unwrap_or_else(|e| e.into_inner().clone())
+    }
+
+    pub fn emit_manager_error(&self, kind: &str, message: String, job_id: Option<String>) {
+        let _ = self.tauri_handle.emit(
+            "download::manager_error",
+            ManagerErrorEvent {
+                kind: kind.to_string(),
+                message,
+                job_id,
+            },
+        );
     }
 
     /// Emit job_updated event only if enough time has passed since last emission
@@ -119,9 +171,10 @@ impl DownloadManager {
 
     /// Load persisted jobs and rebuild indicess. (guys lock order: jobs -> gid_index -> infohash_index)
     pub async fn load_from_disk(self: &Arc<Self>) -> Result<()> {
+        let _lifecycle = self.lifecycle.lock().await;
         let map = load_jobs(&self.persist_path).await.context("load jobs")?;
 
-        {
+        let restored_jobs: Vec<Job> = {
             let mut jobs_lock = self.jobs.write().await;
             let mut idx_lock = self.gid_index.write().await;
             let mut idx_hash = self.infohash_index.write().await;
@@ -131,9 +184,12 @@ impl DownloadManager {
             idx_hash.clear();
 
             for (id, mut job) in map.into_iter() {
-                job.state = DownloadState::Paused;
-                job.status = None;
-                job.metadata.updated_at = Utc::now();
+                if job.state != DownloadState::Complete {
+                    job.state = DownloadState::Paused;
+                    if let Some(status) = job.status.as_mut() {
+                        status.state = DownloadState::Paused;
+                    }
+                }
 
                 for g in job.gids.iter() {
                     idx_lock.insert(g.clone(), id.clone());
@@ -144,35 +200,28 @@ impl DownloadManager {
 
                 jobs_lock.insert(id.clone(), job);
             }
+
+            jobs_lock.values().cloned().collect()
+        };
+
+        info!("Loaded {} jobs from disk", restored_jobs.len());
+
+        for job in restored_jobs.iter() {
+            let _ = self.tauri_handle.emit("download::job_updated", job.clone());
         }
+        let _ = self
+            .tauri_handle
+            .emit("download::manager_ready", restored_jobs.len());
 
-        info!("Loaded {} jobs from disk", self.jobs.read().await.len());
-
-        {
-            let dm = Arc::clone(self);
-            tokio::spawn(async move {
-                let jobs_snapshot: Vec<(JobId, Vec<Gid>)> = {
-                    let jobs = dm.jobs.read().await;
-                    jobs.iter()
-                        .map(|(id, job)| (id.clone(), job.gids.clone()))
-                        .collect()
-                };
-
-                for (_id, gids) in jobs_snapshot {
-                    for gid in gids {
-                        let aria_guard = dm.aria.lock().await;
-                        if let Err(e) = aria_guard.pause(&gid).await {
-                            // GIDs from previous sessions may not exist in aria2 anymore - this is normal
-                            debug!(
-                                "Could not pause gid {} during load (likely stale): {:?}",
-                                gid, e
-                            );
-                        }
-                        // small yield to avoid hammering aria2 in busy startup scenarios
-                        tokio::task::yield_now().await;
-                    }
+        for job in &restored_jobs {
+            if job.state != DownloadState::Paused {
+                continue;
+            }
+            for gid in &job.gids {
+                if let Err(error) = self.aria.lock().await.pause(gid).await {
+                    debug!("Could not pause restored gid {gid}: {error}");
                 }
-            });
+            }
         }
 
         Ok(())
@@ -202,6 +251,8 @@ impl DownloadManager {
         let dir = target.join(folder_name);
 
         let mut job = Job::new_ddl(files.clone(), target.clone(), game, dir.clone());
+
+        let _lifecycle = self.lifecycle.lock().await;
 
         // prepare add_uri calls with cfg (do RPC calls outside of job locks plz)
         let cfg = self.aria_cfg.clone();
@@ -313,6 +364,7 @@ impl DownloadManager {
 
         let dir = Some(target.to_string_lossy().to_string());
 
+        let _lifecycle = self.lifecycle.lock().await;
         let _cfg = self.aria_cfg.clone();
         let aria_guard = self.aria.lock().await;
 
@@ -342,13 +394,20 @@ impl DownloadManager {
     }
 
     pub async fn pause(&self, job_id: &str) -> Result<()> {
+        let _lifecycle = self.lifecycle.lock().await;
         // clone gids while holding the job lock, then do RPC outside
         let (gids, job_snapshot): (Option<Vec<Gid>>, Option<Job>) = {
             let mut jobs = self.jobs.write().await;
             if let Some(job) = jobs.get_mut(job_id) {
+                if job.state == DownloadState::Complete {
+                    return Ok(());
+                }
                 let g = job.gids.clone();
                 job.state = DownloadState::Paused;
-                job.status = None;
+                // Keep last status; clearing strands the job at 0% if its gid drops off tell_active.
+                if let Some(s) = job.status.as_mut() {
+                    s.state = DownloadState::Paused;
+                }
                 job.metadata.updated_at = Utc::now();
                 let snap = job.clone();
 
@@ -364,39 +423,143 @@ impl DownloadManager {
         }
 
         if let Some(gids) = gids {
+            let mut dead_gids: Vec<Gid> = Vec::new();
             for gid in gids {
                 let aria_guard = self.aria.lock().await;
                 if let Err(e) = aria_guard.pause(&gid).await {
-                    error!("aria pause failed for gid {}: {:?}", gid, e);
+                    let msg = e.to_string();
+                    // Daemon restart leaves stale gids; prune silently instead of toasting.
+                    if msg.contains("is not found") {
+                        debug!("pause: gid {} no longer in aria2, pruning", gid);
+                        dead_gids.push(gid);
+                    } else if msg.contains("cannot be paused now") {
+                        // gid is alive but already in a non-pausable state (complete, paused, errored).
+                        debug!("pause: gid {} not pausable, skipping", gid);
+                    } else {
+                        error!("aria pause failed for gid {}: {:?}", gid, e);
+                        self.emit_manager_error(
+                            "pause",
+                            format!("Pause failed for gid {}: {}", gid, e),
+                            Some(job_id.to_string()),
+                        );
+                    }
                 }
+            }
+
+            if !dead_gids.is_empty() {
+                self.prune_dead_gids(job_id, &dead_gids).await;
             }
         }
 
         Ok(())
     }
 
+    /// Drop dead gids from job, gid_index, and per-file aggregate.
+    async fn prune_dead_gids(&self, job_id: &str, dead: &[Gid]) {
+        let snap = {
+            let mut jobs = self.jobs.write().await;
+            let Some(job) = jobs.get_mut(job_id) else {
+                return;
+            };
+            job.gids.retain(|g| !dead.contains(g));
+            if let Some(s) = job.status.as_mut() {
+                for g in dead {
+                    s.per_file.remove(g);
+                }
+            }
+            job.metadata.updated_at = Utc::now();
+            job.clone()
+        };
+        {
+            let mut idx = self.gid_index.write().await;
+            for g in dead {
+                idx.remove(g);
+            }
+        }
+        self.emit_job_updated_throttled(&snap, true).await;
+        self.request_save_debounced().await;
+    }
+
+    /// Prune jobs against aria2's live gid set; respawn any that lost all gids.
+    pub async fn reconcile_after_reconnect(self: &Arc<Self>) {
+        use std::collections::HashSet;
+
+        let _lifecycle = self.lifecycle.lock().await;
+
+        let live: HashSet<String> = {
+            let aria_guard = self.aria.lock().await;
+            match aria_guard.list_all().await {
+                Ok(s) => s.into_iter().map(|st| st.gid).collect(),
+                Err(e) => {
+                    error!("reconcile: list_all failed: {:?}", e);
+                    return;
+                }
+            }
+        };
+
+        let mut respawn_targets: Vec<JobId> = Vec::new();
+        let mut prune_targets: Vec<(JobId, Vec<Gid>)> = Vec::new();
+        {
+            let jobs = self.jobs.read().await;
+            for (id, job) in jobs.iter() {
+                let dead: Vec<Gid> = job
+                    .gids
+                    .iter()
+                    .filter(|g| !live.contains(*g))
+                    .cloned()
+                    .collect();
+                if dead.is_empty() {
+                    continue;
+                }
+                let surviving = job.gids.len() - dead.len();
+                prune_targets.push((id.clone(), dead));
+                if surviving == 0
+                    && matches!(
+                        job.state,
+                        DownloadState::Active | DownloadState::Waiting | DownloadState::Error
+                    )
+                {
+                    respawn_targets.push(id.clone());
+                }
+            }
+        }
+
+        for (id, dead) in prune_targets {
+            self.prune_dead_gids(&id, &dead).await;
+        }
+
+        for id in respawn_targets {
+            info!("reconcile: respawning orphaned job {}", id);
+            if let Err(e) = self.resume_locked(&id).await {
+                error!("reconcile: respawn failed for {}: {:?}", id, e);
+            }
+        }
+    }
+
     #[allow(unused)]
     pub async fn resume(self: &Arc<Self>, job_id: &str) -> Result<()> {
-        // ensure runnin because we might try to resume a download after restarting the app which will then not ask for UAC rights until install which is bad.
+        let _lifecycle = self.lifecycle.lock().await;
+        self.resume_locked(job_id).await
+    }
+
+    async fn resume_locked(self: &Arc<Self>, job_id: &str) -> Result<()> {
         if let Err(e) = fit_launcher_ui_automation::controller_manager::ControllerManager::global()
             .ensure_running()
         {
             error!("ControllerManager failed to start: {:?}", e);
         }
-        // We'll follow lock order AGAIN: read job metadata under jobs lock then release lock before RPC.
-        // Acquire a clone of the job to operate on, but keep a marker that we will update the real job later. This was decided to avoid any heavy locking.
+        // Read job metadata under the jobs lock, then release it before RPC.
         let job_opt = {
             let jobs = self.jobs.read().await;
             jobs.get(job_id).cloned()
         };
 
         let job = match job_opt {
-            Some(j) => j,
-            None => return Ok(()),
+            Some(j) if j.state != DownloadState::Complete => j,
+            _ => return Ok(()),
         };
 
         let mut any_resumed = false;
-        let mut need_respawn = false;
 
         for gid in job.gids.clone() {
             let aria_guard = self.aria.lock().await;
@@ -404,7 +567,6 @@ impl DownloadManager {
                 Ok(_) => any_resumed = true,
                 Err(e) => {
                     error!("Failed to resume gid {}: {:?}", gid, e);
-                    need_respawn = true;
                 }
             }
         }
@@ -425,6 +587,7 @@ impl DownloadManager {
                 self.emit_job_updated_throttled(&job, true).await;
             }
             self.request_save_debounced().await;
+            self.emit_aria2_status(Aria2ConnState::Connected, None);
             return Ok(());
         }
 
@@ -449,6 +612,7 @@ impl DownloadManager {
             );
             let mut new_gids = Vec::with_capacity(ddl.files.len());
 
+            let mut respawn_errors: Vec<String> = Vec::new();
             for f in ddl.files.iter() {
                 let aria_guard = self.aria.lock().await;
                 match aria_guard
@@ -461,19 +625,42 @@ impl DownloadManager {
                     .await
                 {
                     Ok(gid) => new_gids.push(gid),
-                    Err(e) => error!("Failed to respawn DDL gid for {}: {:?}", job.id, e),
+                    Err(e) => {
+                        error!("Failed to respawn DDL gid for {}: {:?}", job.id, e);
+                        respawn_errors.push(format!("{}: {}", f.filename, e));
+                    }
                 }
+            }
+
+            if new_gids.is_empty() && !respawn_errors.is_empty() {
+                self.emit_manager_error(
+                    "resume",
+                    format!("Could not resume DDL job: {}", respawn_errors.join("; ")),
+                    Some(job.id.clone()),
+                );
+            } else if !respawn_errors.is_empty() {
+                self.emit_manager_error(
+                    "resume_partial",
+                    format!("Some files failed to resume: {}", respawn_errors.join("; ")),
+                    Some(job.id.clone()),
+                );
             }
 
             if !new_gids.is_empty() {
                 let job_snapshot = {
                     let mut jobs = self.jobs.write().await;
                     if let Some(j) = jobs.get_mut(&job.id) {
-                        j.gids.extend(new_gids.iter().cloned());
-                        j.gids.sort();
-                        j.gids.dedup();
+                        // Replace stale gids; appending leaks dead entries into gid_index across restarts.
+                        let old_gids = std::mem::take(&mut j.gids);
+                        j.gids = new_gids.clone();
 
                         let mut gid_idx = self.gid_index.write().await;
+                        for g in old_gids.iter() {
+                            gid_idx.remove(g);
+                            if let Some(s) = j.status.as_mut() {
+                                s.per_file.remove(g);
+                            }
+                        }
                         for g in j.gids.iter() {
                             gid_idx.insert(g.clone(), j.id.clone());
                         }
@@ -490,6 +677,7 @@ impl DownloadManager {
                     self.emit_job_updated_throttled(&job, true).await;
                 }
                 self.request_save_debounced().await;
+                self.emit_aria2_status(Aria2ConnState::Connected, None);
             }
         }
         Ok(())
@@ -538,10 +726,18 @@ impl DownloadManager {
                 let job_snapshot = {
                     let mut jobs = self.jobs.write().await;
                     if let Some(j) = jobs.get_mut(&job.id) {
+                        // Drop stale gids before installing the new one to keep gid_index clean across restarts.
+                        let old_gids = std::mem::take(&mut j.gids);
                         j.gids = vec![new_gid.clone()];
                         j.state = DownloadState::Active;
                         j.metadata.updated_at = Utc::now();
                         let mut gid_idx = self.gid_index.write().await;
+                        for g in old_gids.iter() {
+                            gid_idx.remove(g);
+                            if let Some(s) = j.status.as_mut() {
+                                s.per_file.remove(g);
+                            }
+                        }
                         gid_idx.insert(new_gid, j.id.clone());
                         if let Some(t) = &j.torrent {
                             let mut ih = self.infohash_index.write().await;
@@ -557,9 +753,15 @@ impl DownloadManager {
                     self.emit_job_updated_throttled(&job, true).await;
                 }
                 self.request_save_debounced().await;
+                self.emit_aria2_status(Aria2ConnState::Connected, None);
             }
             Err(e) => {
                 error!("Failed to respawn torrent for job {}: {:?}", job.id, e);
+                self.emit_manager_error(
+                    "resume",
+                    format!("Could not resume torrent job: {}", e),
+                    Some(job.id.clone()),
+                );
                 return Err(e.into());
             }
         }
@@ -568,8 +770,9 @@ impl DownloadManager {
     }
 
     pub async fn remove(&self, job_id: &str) -> Result<()> {
+        let _lifecycle = self.lifecycle.lock().await;
         // Remove job under lock and capture gids to remove outside
-        let gids_opt: Option<Vec<Gid>> = {
+        let remove_result: Option<Vec<Gid>> = {
             let mut jobs = self.jobs.write().await;
             if let Some(job) = jobs.remove(job_id) {
                 let gids = job.gids.clone();
@@ -606,13 +809,14 @@ impl DownloadManager {
             }
         };
 
-        if let Some(gids) = gids_opt {
+        if let Some(gids) = remove_result {
             for gid in gids {
                 let aria_guard = self.aria.lock().await;
                 if let Err(e) = aria_guard.remove(&gid).await {
                     debug!("Failed to remove gid {} from aria2: {:?}", gid, e);
                 }
             }
+            self.shutdown_if_empty_locked().await;
             self.request_save_debounced().await;
         }
 
@@ -709,24 +913,19 @@ impl DownloadManager {
                         0.0
                     };
 
-                    let all_complete = agg
-                        .per_file
-                        .values()
-                        .all(|s| s.status == DownloadState::Complete);
+                    let expected_parts = job.ddl.as_ref().map_or(1, |ddl| ddl.files.len());
+                    let all_complete = old_state == DownloadState::Complete
+                        || all_parts_complete(&job.gids, expected_parts, &agg);
                     let any_active = agg
                         .per_file
                         .values()
                         .any(|s| s.status == DownloadState::Active);
-                    let any_paused = agg.per_file.values().any(|s| {
-                        s.status == DownloadState::Paused || s.status == DownloadState::Waiting
-                    });
-
                     agg.state = if all_complete {
                         DownloadState::Complete
+                    } else if old_state == DownloadState::Paused {
+                        DownloadState::Paused
                     } else if any_active {
                         DownloadState::Active
-                    } else if any_paused {
-                        DownloadState::Paused
                     } else {
                         DownloadState::Waiting
                     };
@@ -761,17 +960,10 @@ impl DownloadManager {
             if let Some((h, id)) = job_infohash_to_insert {
                 self.infohash_index.write().await.insert(h, id);
             }
-            self.gid_index.write().await.insert(gid.to_string(), job_id);
 
             if let Some(js) = job_snapshot {
                 self.emit_job_updated_throttled(&js, state_changed).await;
-                if matches!(js.state, DownloadState::Complete)
-                    || js
-                        .status
-                        .as_ref()
-                        .map(|s| s.completed_length >= s.total_length)
-                        .unwrap_or(false)
-                {
+                if state_changed && js.state == DownloadState::Complete {
                     let _ = self
                         .tauri_handle
                         .emit("download::job_completed", js.clone());
@@ -789,5 +981,48 @@ impl DownloadManager {
     /// Return a snapshot of all jobs
     pub async fn all_jobs(&self) -> Vec<Job> {
         self.jobs.read().await.values().cloned().collect()
+    }
+}
+
+fn all_parts_complete(gids: &[Gid], expected_parts: usize, status: &AggregatedStatus) -> bool {
+    expected_parts > 0
+        && gids.len() == expected_parts
+        && status.total_length > 0
+        && gids.iter().all(|gid| {
+            status
+                .per_file
+                .get(gid)
+                .is_some_and(|file| file.status == DownloadState::Complete)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completion_requires_every_expected_part() {
+        let gids: Vec<Gid> = vec!["part-1".into(), "part-2".into()];
+        let complete = FileStatus {
+            status: DownloadState::Complete,
+            total_length: 10,
+            completed_length: 10,
+            ..Default::default()
+        };
+        let mut progress = AggregatedStatus {
+            total_length: 10,
+            completed_length: 10,
+            per_file: HashMap::from([(gids[0].clone(), complete.clone())]),
+            ..Default::default()
+        };
+
+        assert!(!all_parts_complete(&gids, 2, &progress));
+        assert!(!all_parts_complete(&gids[..1], 2, &progress));
+
+        progress.per_file.insert(gids[1].clone(), complete);
+        assert!(all_parts_complete(&gids, 2, &progress));
+
+        progress.total_length = 0;
+        assert!(!all_parts_complete(&gids, 2, &progress));
     }
 }
