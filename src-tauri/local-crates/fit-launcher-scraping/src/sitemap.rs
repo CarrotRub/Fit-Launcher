@@ -2,6 +2,9 @@
 //!
 //! Downloads sitemaps from FitGirl Repacks and stores game URLs directly in the games table.
 
+use std::time::Duration;
+
+use fit_launcher_config::client::dns::CUSTOM_DNS_CLIENT;
 use regex::Regex;
 use reqwest::Client;
 use scraper::{Html, Selector};
@@ -13,11 +16,19 @@ use crate::errors::ScrapingError;
 
 const BASE_URL: &str = "https://fitgirl-repacks.site/sitemap_index.xml";
 const MAX_CONCURRENT: usize = 4;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Download all sitemaps and store game URLs in the games table.
 pub async fn download_all_sitemaps(app: &AppHandle) -> Result<(), ScrapingError> {
-    let client = Client::new();
-    let sitemap_index = client.get(BASE_URL).send().await?.text().await?;
+    let client = CUSTOM_DNS_CLIENT.read().await.clone();
+    let sitemap_index = client
+        .get(BASE_URL)
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
 
     let re = Regex::new(r"https://fitgirl-repacks\.site/post-sitemap(?:\d*)\.xml")?;
     let mut urls: Vec<String> = re
@@ -29,8 +40,9 @@ pub async fn download_all_sitemaps(app: &AppHandle) -> Result<(), ScrapingError>
     urls.dedup();
 
     if urls.is_empty() {
-        warn!("No post-sitemap entries found in sitemap_index.xml");
-        return Ok(());
+        return Err(ScrapingError::GeneralError(
+            "The sitemap index did not contain any game sitemaps.".into(),
+        ));
     }
 
     info!("Found {} sitemap files to process", urls.len());
@@ -53,47 +65,49 @@ pub async fn download_all_sitemaps(app: &AppHandle) -> Result<(), ScrapingError>
 
         tasks.push(tokio::task::spawn(async move {
             let _permit = permit;
-            match download_and_parse_sitemap(&client, &sitemap_url).await {
-                Ok(entries) => {
-                    let source = extract_filename(&sitemap_url);
-                    let count = entries.len();
-
-                    // Convert to tuples for batch insert
-                    let stubs: Vec<_> = entries
-                        .iter()
-                        .map(|e| {
-                            let url_hash = db::hash_url(&e.href);
-                            (url_hash, e.href.clone(), e.slug.clone(), e.title.clone())
-                        })
-                        .collect();
-
-                    // Store in games table with is_scraped = 0
-                    if let Ok(conn) = db::open_connection(&app_clone) {
-                        match db::batch_insert_sitemap_stubs(&conn, &stubs, Some(&source)) {
-                            Ok(new_count) => {
-                                if new_count > 0 {
-                                    info!(
-                                        "Added {} new games from {} ({} total)",
-                                        new_count, source, count
-                                    );
-                                } else {
-                                    info!("No new games from {} ({} already exist)", source, count);
-                                }
-                            }
-                            Err(e) => {
-                                warn!("Failed to insert games from {}: {}", source, e);
-                            }
-                        }
-                    }
-                }
-                Err(e) => {
-                    warn!("Failed to process {}: {}", sitemap_url, e);
-                }
+            let result = async {
+                let entries = download_and_parse_sitemap(&client, &sitemap_url).await?;
+                let source = extract_filename(&sitemap_url);
+                let stubs: Vec<_> = entries
+                    .into_iter()
+                    .map(|entry| {
+                        (
+                            db::hash_url(&entry.href),
+                            entry.href,
+                            entry.slug,
+                            entry.title,
+                        )
+                    })
+                    .collect();
+                let conn = db::open_connection(&app_clone)?;
+                let count = db::batch_insert_sitemap_stubs(&conn, &stubs, Some(&source))?;
+                info!("Added {count} games from {source}");
+                Ok::<_, ScrapingError>(())
             }
+            .await;
+            if let Err(ref error) = result {
+                warn!("Failed to process {sitemap_url}: {error}");
+            }
+            result
         }));
     }
 
-    futures::future::join_all(tasks).await;
+    let mut downloaded = false;
+    let mut first_error = None;
+    for result in futures::future::join_all(tasks).await {
+        match result {
+            Ok(Ok(())) => downloaded = true,
+            Ok(Err(error)) => {
+                first_error.get_or_insert(error);
+            }
+            Err(error) => {
+                first_error.get_or_insert(ScrapingError::GeneralError(error.to_string()));
+            }
+        }
+    }
+    if !downloaded && let Some(error) = first_error {
+        return Err(error);
+    }
 
     // Log final count
     let final_count = db::get_game_count(&conn)?;
@@ -110,8 +124,21 @@ async fn download_and_parse_sitemap(
     client: &Client,
     url: &str,
 ) -> Result<Vec<SearchIndexEntry>, ScrapingError> {
-    let content = client.get(url).send().await?.text().await?;
-    parse_sitemap_content(&content)
+    let content = client
+        .get(url)
+        .timeout(REQUEST_TIMEOUT)
+        .send()
+        .await?
+        .error_for_status()?
+        .text()
+        .await?;
+    let entries = parse_sitemap_content(&content)?;
+    if entries.is_empty() {
+        return Err(ScrapingError::GeneralError(format!(
+            "The sitemap at {url} did not contain any game URLs."
+        )));
+    }
+    Ok(entries)
 }
 
 /// Parse sitemap XML content and extract game URLs.
@@ -198,8 +225,7 @@ pub async fn build_search_index(app: &AppHandle) -> Result<(), ScrapingError> {
         info!("Building search index from {} games", entries.len());
 
         // Initialize FTS and insert entries
-        db::initialize_fts(&conn)?;
-        db::insert_fts_entries(&conn, &entries)?;
+        db::replace_fts_entries(&conn, &entries)?;
 
         info!("Search index built in {:?}", start.elapsed());
         Ok(())

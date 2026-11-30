@@ -13,27 +13,23 @@ pub struct SearchIndexEntry {
     pub href: String,
 }
 
-/// We use 'porter unicode61' to handle stemming ("games" matches "game") and unicode characters.
-pub fn initialize_fts(conn: &Connection) -> Result<(), ScrapingError> {
-    conn.execute_batch(
+/// Replace the index in one transaction so searches can keep using the previous index.
+pub fn replace_fts_entries(
+    conn: &Connection,
+    entries: &[SearchIndexEntry],
+) -> Result<(), ScrapingError> {
+    let tx = conn.unchecked_transaction()?;
+    tx.execute_batch(
         r#"
-        DROP TABLE IF EXISTS games_fts;
-        CREATE VIRTUAL TABLE games_fts USING fts5(
+        CREATE VIRTUAL TABLE IF NOT EXISTS games_fts USING fts5(
             slug,
             title,
             href,
             tokenize = 'porter unicode61'
         );
+        DELETE FROM games_fts;
         "#,
     )?;
-    Ok(())
-}
-
-pub fn insert_fts_entries(
-    conn: &Connection,
-    entries: &[SearchIndexEntry],
-) -> Result<(), ScrapingError> {
-    let tx = conn.unchecked_transaction()?;
 
     {
         let mut stmt =
@@ -54,12 +50,15 @@ pub fn query_fts(
     query: &str,
     limit: usize,
 ) -> Result<Vec<SearchIndexEntry>, ScrapingError> {
-    if query.trim().is_empty() {
+    let fts_query = query
+        .split_whitespace()
+        .filter(|term| term.chars().any(char::is_alphanumeric))
+        .map(|term| format!(r#""{}"*"#, term.replace('"', r#""""#)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if fts_query.is_empty() {
         return Ok(Vec::new());
     }
-
-    let escaped = escape_fts5_query(query);
-    let fts_query = format!("{}*", escaped);
 
     let mut stmt = conn.prepare(
         "SELECT slug, title, href FROM games_fts 
@@ -80,14 +79,6 @@ pub fn query_fts(
         .collect();
 
     Ok(results)
-}
-
-fn escape_fts5_query(query: &str) -> String {
-    query
-        .replace('"', "\"\"")
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// Get all games as search index entries (for building FTS from games table).
@@ -113,11 +104,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_escape_fts5_query() {
-        assert_eq!(escape_fts5_query("dragon ball"), "dragon ball");
-        assert_eq!(
-            escape_fts5_query("dragon \"quotes\" ball"),
-            "dragon \"\"quotes\"\" ball"
-        );
+    fn searches_user_input_as_literal_prefixes() {
+        let conn = Connection::open_in_memory().unwrap();
+        let entries = [SearchIndexEntry {
+            slug: "titanfall-2".into(),
+            title: "Titanfall 2".into(),
+            href: "https://example.test/titanfall-2/".into(),
+        }];
+        replace_fts_entries(&conn, &entries).unwrap();
+        assert_eq!(query_fts(&conn, "titan 2", 25).unwrap().len(), 1);
+        assert_eq!(query_fts(&conn, "Titanfall: \"2\"", 25).unwrap().len(), 1);
+        assert!(query_fts(&conn, r#""!*"#, 25).unwrap().is_empty());
+
+        replace_fts_entries(&conn, &[]).unwrap();
+        assert!(query_fts(&conn, "titan", 25).unwrap().is_empty());
     }
 }

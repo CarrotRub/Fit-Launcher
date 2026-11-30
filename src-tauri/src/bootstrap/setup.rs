@@ -193,8 +193,14 @@ pub async fn start_app() -> anyhow::Result<()> {
                             error!("Sitemap sync failed: {:#?}", e);
                         }
 
-                        // Phase 2: Build search index (uses sitemap data)
-                        info!("Phase 2: Building search index...");
+                        // Phase 2: Run scrapers (fills UI categories)
+                        info!("Phase 2: Updating game categories...");
+                        if let Err(e) = run_all_scrapers(app_for_scrapers.clone()).await {
+                            error!("Scrapers failed: {:#?}", e);
+                        }
+
+                        // Phase 3: Build search index from sitemap and category data
+                        info!("Phase 3: Building search index...");
                         if let Err(e) = rebuild_search_index(app_for_scrapers.clone()).await {
                             error!("Search index build failed: {:#?}", e);
                             if let Some(main) = app_for_scrapers.get_window("main") {
@@ -202,12 +208,6 @@ pub async fn start_app() -> anyhow::Result<()> {
                             }
                         } else if let Some(main) = app_for_scrapers.get_window("main") {
                             let _ = main.emit("search-index-ready", ());
-                        }
-
-                        // Phase 3: Run scrapers (fills UI categories)
-                        info!("Phase 3: Updating game categories...");
-                        if let Err(e) = run_all_scrapers(app_for_scrapers.clone()).await {
-                            error!("Scrapers failed: {:#?}", e);
                         }
 
                         // Show main window

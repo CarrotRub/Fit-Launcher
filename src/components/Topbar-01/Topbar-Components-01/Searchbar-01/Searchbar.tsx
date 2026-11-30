@@ -30,6 +30,8 @@ export default function Searchbar(props: SearchbarProps) {
   const [isFocused, setIsFocused] = createSignal(false);
   const [highlightedIndex, setHighlightedIndex] = createSignal(-1);
   let debounceTimer: number | undefined;
+  let queryVersion = 0;
+  let disposed = false;
   let readyUnlisten: (() => void) | undefined;
   let errorUnlisten: (() => void) | undefined;
 
@@ -41,22 +43,31 @@ export default function Searchbar(props: SearchbarProps) {
       filterResults(urlParameter);
     }
 
-    // Listen for index rebuild events to clear any cached errors
-    readyUnlisten = await listen("search-index-ready", () => {
+    const unlistenReady = await listen("search-index-ready", () => {
       setIndexError(null);
+      if (searchTerm().trim()) void filterResults(searchTerm());
     });
+    if (disposed) {
+      unlistenReady();
+      return;
+    }
+    readyUnlisten = unlistenReady;
 
-    errorUnlisten = await listen<string>("search-index-error", (event) => {
-      setIndexError(event.payload || "Search index error");
+    const unlistenError = await listen<string>("search-index-error", (event) => {
+      if (searchResults().length === 0) {
+        setIndexError(event.payload || "Search index error");
+      }
     });
+    if (disposed) unlistenError();
+    else errorUnlisten = unlistenError;
   });
 
   onCleanup(() => {
+    disposed = true;
+    queryVersion++;
     readyUnlisten?.();
     errorUnlisten?.();
-    if (debounceTimer !== undefined) {
-      clearTimeout(debounceTimer);
-    }
+    clearTimeout(debounceTimer);
   });
 
   function getUrlParameter(name: string): string {
@@ -66,6 +77,8 @@ export default function Searchbar(props: SearchbarProps) {
   }
 
   function clearSearch() {
+    queryVersion++;
+    setIndexLoading(false);
     setSearchTerm("");
     setSearchResults([]);
     setClicked(false);
@@ -84,31 +97,33 @@ export default function Searchbar(props: SearchbarProps) {
       return;
     }
 
+    const version = ++queryVersion;
     setIndexLoading(true);
     try {
       const result = await commands.querySearchIndex(query);
+      if (version !== queryVersion) return;
       if (result.status === "ok") {
         setSearchResults(result.data);
         setIndexError(null);
       } else {
         console.error("Search query failed:", result.error);
         setSearchResults([]);
-        // Only show error if it's not a "database not found" (index still building)
-        if (!String(result.error).includes("not found")) {
-          setIndexError("Search failed");
-        }
+        setIndexError((previous) => previous ?? "The search index could not be read.");
       }
     } catch (err) {
+      if (version !== queryVersion) return;
       console.error("Search error:", err);
       setSearchResults([]);
+      setIndexError((previous) => previous ?? "The search index could not be read.");
     } finally {
-      setIndexLoading(false);
+      if (version === queryVersion) setIndexLoading(false);
     }
   }
 
   function handleInputChange(event: Event) {
     const target = event.target as HTMLInputElement;
     const value = target.value;
+    queryVersion++;
     setSearchTerm(value);
 
     // Clear previous debounce timer
