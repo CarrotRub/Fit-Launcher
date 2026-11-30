@@ -1,5 +1,5 @@
 import { A } from "@solidjs/router";
-import { Compass, Download, Home, Library, Maximize2, Minimize2, Minus, Settings, X } from "lucide-solid";
+import { Compass, Download, Gamepad2, Home, Library, Maximize2, Minimize2, Minus, Settings, X } from "lucide-solid";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import Searchbar from "./Topbar-Components-01/Searchbar-01/Searchbar";
 import { listen, Event } from "@tauri-apps/api/event";
@@ -10,6 +10,7 @@ import createBasicChoicePopup from "../../Pop-Ups/Basic-Choice-PopUp/Basic-Choic
 import { GlobalSettingsApi } from "../../api/settings/api";
 import { commands } from "../../bindings";
 import { routeHistory } from "../../stores/routeStore";
+import { hideCharacterArtwork } from "../../stores/characterArtwork";
 
 export default function Topbar() {
   const [isMaximized, setIsMaximized] = createSignal(false);
@@ -178,13 +179,18 @@ export default function Topbar() {
       class="w-full h-16 px-4 flex items-center justify-between bg-popup-background border-b border-secondary-20 select-none"
       data-tauri-drag-region
     >
-      {/* Logo */}
-      <img
-        src='/Square310x310Logo.png'
-        alt='fitgirl repack logo'
-        class="w-8 h-8 rounded-md object-cover"
-        style="-webkit-app-region: no-drag;"
-      />
+      <Show when={!hideCharacterArtwork()} fallback={
+        <div class="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-secondary-20 text-accent">
+          <Gamepad2 class="size-5" role="img" aria-label="Fit Launcher" />
+        </div>
+      }>
+        <img
+          src="/Square310x310Logo.png"
+          alt="Fit Launcher"
+          class="h-8 w-8 shrink-0 rounded-md object-cover"
+          style="-webkit-app-region: no-drag;"
+        />
+      </Show>
 
       {/* Right Section - Searchbar */}
       <div class="flex-1 max-w-fit ml-4" style="-webkit-app-region: no-drag;">

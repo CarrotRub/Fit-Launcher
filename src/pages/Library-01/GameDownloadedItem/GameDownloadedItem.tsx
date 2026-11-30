@@ -25,6 +25,7 @@ export default function GameDownloadedItem(props: {
   onGameAddToCollection?: (collectionKey: string, game: Game) => void;
   createCollection: () => void | Promise<void>;
   layoutType?: Accessor<LayoutType>;
+  tileSize: Accessor<number>;
 }) {
   const [clicked, setClicked] = createSignal(false);
   const [hoveredGame, setHoveredGame] = createSignal<string | null>(null);
@@ -173,13 +174,13 @@ export default function GameDownloadedItem(props: {
               {(game) => (
                 <div
                   class={`
-                    w-[30%] xl:w-[20%]
                     flex-shrink-0 flex flex-col
                     rounded-xl bg-gradient-to-b from-background-30/20 to-background-30/10
                     backdrop-blur-sm border border-secondary-20
                     transition-all duration-300 overflow-hidden
                     hover:border-accent/50
                   `}
+                  style={{ width: `min(100%, ${props.tileSize()}px)` }}
                   onMouseEnter={() => setHoveredGame(game.title)}
                   onMouseLeave={() => setHoveredGame(null)}
                 >
@@ -194,7 +195,7 @@ export default function GameDownloadedItem(props: {
 
                     <div class={`
                       absolute top-2 left-2 px-2 py-1 rounded-full text-xs font-medium border-1 border-accent
-                      ${canPlay(game) ? "bg-secondary-30 text-primary" : "bg-secondary-30 text-accent"}
+                      ${canPlay(game) ? "bg-popup-background text-primary" : "bg-popup-background text-text"}
                     `}>
                       {executableStatus(game)}
                     </div>

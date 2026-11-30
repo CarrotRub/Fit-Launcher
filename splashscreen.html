@@ -1,11 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fit Launcher</title>
+
   <style>
-    body, html {
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
       margin: 0;
       padding: 0;
       width: 100%;
@@ -15,21 +22,129 @@
       justify-content: center;
       align-items: center;
       overflow: hidden;
+      user-select: none;
+      font-family: system-ui, sans-serif;
     }
+
     .logo {
       width: 400px;
       height: 400px;
-      background: url('./Square310x310Logo.png') no-repeat center center;
-      background-size: contain;
+      object-fit: contain;
       animation: spin 4s linear infinite;
     }
+
+    .loading {
+      width: 340px;
+      height: 230px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 12px;
+
+      background: #202329;
+      border: 1px solid #343940;
+      border-radius: 12px;
+      color: #f0f4f5;
+    }
+
+    .spinner {
+      width: 44px;
+      height: 44px;
+      border: 3px solid #363e45;
+      border-top-color: #73dbe1;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      margin-bottom: 8px;
+    }
+
+    .title {
+      font-size: 19px;
+      font-weight: 750;
+      letter-spacing: 1.8px;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      font-weight: 400;
+      color: #969da6;
+    }
+
+    .progress {
+      width: 140px;
+      height: 3px;
+      margin-top: 12px;
+      background: #363e45;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    .progress::after {
+      content: "";
+      display: block;
+      width: 40%;
+      height: 100%;
+      background: #73dbe1;
+      border-radius: inherit;
+      animation: loading 1.4s ease-in-out infinite;
+    }
+
     @keyframes spin {
-      0% { transform: rotate(0deg); }
-      100% { transform: rotate(360deg); }
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    @keyframes loading {
+      from {
+        transform: translateX(-100%);
+      }
+
+      to {
+        transform: translateX(250%);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+
+      .logo,
+      .spinner,
+      .progress::after {
+        animation: none;
+      }
+
+      .progress {
+        display: none;
+      }
     }
   </style>
 </head>
+
 <body>
-  <div class="logo"></div>
+  <div class="loading" role="status">
+    <div class="spinner" aria-hidden="true"></div>
+    <span class="title">Fit Launcher</span>
+    <span class="subtitle">Starting up...</span>
+    <div class="progress" aria-hidden="true"></div>
+  </div>
+
+  <script type="module">
+    import { hideCharacterArtwork } from './src/stores/characterArtwork';
+
+    if (!hideCharacterArtwork()) {
+      const artwork = document.createElement('img');
+
+      artwork.className = 'logo';
+      artwork.alt = 'Loading Fit Launcher';
+
+      artwork.onload = () => {
+        document.querySelector('.loading')?.replaceWith(artwork);
+      };
+
+      artwork.src = '/Square310x310Logo.png';
+    }
+  </script>
 </body>
+
 </html>

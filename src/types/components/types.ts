@@ -5,6 +5,7 @@ export type ButtonVariants = "glass" | "solid" | "bordered";
 
 export interface CheckboxProps {
   checked: boolean;
+  ariaLabel?: string;
   action?: (...args: any[]) => void | Promise<void>;
 }
 

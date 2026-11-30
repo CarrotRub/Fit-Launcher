@@ -12,6 +12,7 @@ const LazyDiscoveryRow = lazy(() => import("./Discovery-Components/DiscoveryRow"
 
 const gameCacheInst = new GamesCacheApi();
 const libraryInst = new LibraryApi();
+const [filters, setFilters] = createSignal<FilterState>(DEFAULT_FILTER_STATE);
 
 const ITEMS_PER_PAGE = 10;
 const DEFAULT_SIZE_RANGE: SizeRange = { min: 0, max: 600 * 1024 * 1024 * 1024 };
@@ -40,7 +41,6 @@ async function fetchDiscoveryData() {
 
 export default function DiscoveryPage() {
   const [data, { refetch }] = createResource(fetchDiscoveryData);
-  const [filters, setFilters] = createSignal<FilterState>(DEFAULT_FILTER_STATE);
   const [currentPage, setCurrentPage] = createSignal(1);
   const [scrollBehavior, setScrollBehavior] = createSignal<ScrollBehavior>('auto');
 

@@ -18,6 +18,17 @@ import createAddLocalGamePopup from "../../Pop-Ups/Add-Local-Game-PopUp/Add-Loca
 import createBasicTextInputPopup from "../../Pop-Ups/Basic-TextInput-PopUp/Basic-TextInput-PopUp";
 
 const libraryAPI = new LibraryApi();
+const tileSizeKey = "library-tile-size";
+const minTileSize = 140;
+const maxTileSize = 280;
+const defaultTileSize = 180;
+
+function readTileSize() {
+  const size = Number(localStorage.getItem(tileSizeKey));
+  return Number.isInteger(size) && size >= minTileSize && size <= maxTileSize
+    ? size
+    : defaultTileSize;
+}
 
 function Library() {
   const [collectionList, setCollectionList] = createSignal<Record<string, Game[]>>({});
@@ -25,6 +36,13 @@ function Library() {
   const [layoutType, setLayoutType] = createSignal<LayoutType>(
     localStorage.getItem("library-layout") === "row" ? "row" : "column",
   );
+
+  const [tileSize, setTileSize] = createSignal(readTileSize());
+
+  function changeTileSize(size: number) {
+    setTileSize(size);
+    localStorage.setItem(tileSizeKey, String(size));
+  }
 
   function selectLayout(layout: LayoutType) {
     setLayoutType(layout);
@@ -181,7 +199,7 @@ function Library() {
       <div class="flex-1 flex flex-col overflow-hidden">
         {/* Toolbar */}
         <div class=" bg-popup-background/80 backdrop-blur-sm border-b border-secondary-20 p-4 flex justify-between items-center">
-          <div class="flex items-center gap-1">
+          <div class="flex items-center gap-4">
             <div class="relative flex items-center bg-secondary-20/30 rounded-lg p-1">
               <button
                 title="Detailed Column View"
@@ -219,6 +237,21 @@ function Library() {
                 style={{ width: "50%" }}
               />
             </div>
+            <Show when={layoutType() === "row"}>
+              <label class="flex items-center gap-2 text-sm text-muted">
+                <span class="whitespace-nowrap">Tile size</span>
+                <input
+                  type="range"
+                  class="w-24 cursor-pointer accent-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                  min={minTileSize}
+                  max={maxTileSize}
+                  step={10}
+                  value={tileSize()}
+                  aria-valuetext={`${tileSize()} pixels`}
+                  onInput={(event) => changeTileSize(event.currentTarget.valueAsNumber)}
+                />
+              </label>
+            </Show>
           </div>
           <div class="flex items-center space-x-2 font-titles">
             <Gamepad2 class="w-5 h-5 text-primary" />
@@ -256,6 +289,7 @@ function Library() {
                 }}
                 createCollection={handleCreateNewCollection}
                 layoutType={layoutType}
+                tileSize={tileSize}
               />
             </div>
           ) : (

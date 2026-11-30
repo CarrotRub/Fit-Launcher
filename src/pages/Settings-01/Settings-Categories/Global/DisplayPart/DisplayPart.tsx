@@ -11,6 +11,8 @@ import LabelButtonSettings from "../../Components/UI/LabelButton/LabelButton";
 import LabelRangeSettings from "../../Components/UI/LabelRange/LabelRange";
 import { ThemeManagerApi } from "../../../../../api/theme/api";
 
+import { hideCharacterArtwork, toggleCharacterArtwork } from "../../../../../stores/characterArtwork";
+
 const themeAPI = new ThemeManagerApi();
 
 export default function DisplayPart(props: SettingsSectionProps<GamehubSettings>) {
@@ -66,6 +68,12 @@ export default function DisplayPart(props: SettingsSectionProps<GamehubSettings>
                     typeText="When closing, minimize to system tray instead of fully exiting"
                     action={() => props.handleSwitchCheckChange?.("display.close_to_tray")}
                     checked={props.settings().close_to_tray}
+                />
+                <LabelCheckboxSettings
+                    text="Hide Splashscreen"
+                    typeText="Uses a plain loading screen and launcher icon."
+                    checked={hideCharacterArtwork()}
+                    action={toggleCharacterArtwork}
                 />
                 <LabelDropdownSettings
                     text="Change Themes"

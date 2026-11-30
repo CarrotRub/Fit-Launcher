@@ -29,21 +29,17 @@ export default function FilterBar(props: FilterBarProps) {
   const [originalMin, setOriginalMin] = createSignal(props.originalSizeRange.min);
   const [originalMax, setOriginalMax] = createSignal(props.originalSizeRange.max);
 
-  // Sync local state with filter reset
+  // Keep the controls in sync when a page restores or clears its filters.
   createComputed(() => {
-    const repack = props.filters.repackSizeRange;
-    if (!repack) {
-      setRepackMin(props.repackSizeRange.min);
-      setRepackMax(props.repackSizeRange.max);
-    }
+    const repack = props.filters.repackSizeRange ?? props.repackSizeRange;
+    setRepackMin(repack.min);
+    setRepackMax(repack.max);
   });
 
   createComputed(() => {
-    const original = props.filters.originalSizeRange;
-    if (!original) {
-      setOriginalMin(props.originalSizeRange.min);
-      setOriginalMax(props.originalSizeRange.max);
-    }
+    const original = props.filters.originalSizeRange ?? props.originalSizeRange;
+    setOriginalMin(original.min);
+    setOriginalMax(original.max);
   });
 
   // Derived

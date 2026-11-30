@@ -12,6 +12,7 @@ export default function Checkbox(props: CheckboxProps) {
         <label class="relative inline-flex items-center cursor-pointer ">
             <input
                 type="checkbox"
+                aria-label={props.ariaLabel}
                 class="sr-only peer"
                 checked={props.checked}
                 onChange={handleChange}
