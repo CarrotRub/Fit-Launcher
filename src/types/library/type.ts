@@ -4,5 +4,5 @@ import { Game } from "../../bindings";
 export interface CollectionListProps {
   collectionGamesList: Accessor<Game[]>;
   collectionName: string;
-  onCollectionRemove?: (name: string) => void;
+  onGameRemove: (collectionName: string, title: string) => void;
 }
