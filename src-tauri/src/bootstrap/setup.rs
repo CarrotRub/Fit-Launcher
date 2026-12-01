@@ -89,27 +89,6 @@ fn search_startup_error(
     index_error.to_string()
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn empty_catalog_shows_the_network_failure_instead_of_the_empty_index() {
-        let empty = ScrapingError::EmptySearchCatalog("Catalog is empty".into());
-        let timeout = ScrapingError::TimeoutError("request timed out".into());
-        let gateway = ScrapingError::HttpStatusCodeError("504 Gateway Timeout".into());
-        let database = ScrapingError::IOError("database is locked".into());
-
-        assert!(search_startup_error(&empty, &[Some(&timeout)]).contains("timed out"));
-        assert!(search_startup_error(&empty, &[None, Some(&gateway)]).contains("HTTP 504"));
-        assert_eq!(search_startup_error(&empty, &[None]), "Catalog is empty");
-        assert_eq!(
-            search_startup_error(&database, &[Some(&timeout)]),
-            database.to_string(),
-        );
-    }
-}
-
 pub async fn start_app() -> anyhow::Result<()> {
     info!("start_app: starting");
 
@@ -426,4 +405,25 @@ pub async fn start_app() -> anyhow::Result<()> {
     });
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn empty_catalog_shows_the_network_failure_instead_of_the_empty_index() {
+        let empty = ScrapingError::EmptySearchCatalog("Catalog is empty".into());
+        let timeout = ScrapingError::TimeoutError("request timed out".into());
+        let gateway = ScrapingError::HttpStatusCodeError("504 Gateway Timeout".into());
+        let database = ScrapingError::IOError("database is locked".into());
+
+        assert!(search_startup_error(&empty, &[Some(&timeout)]).contains("timed out"));
+        assert!(search_startup_error(&empty, &[None, Some(&gateway)]).contains("HTTP 504"));
+        assert_eq!(search_startup_error(&empty, &[None]), "Catalog is empty");
+        assert_eq!(
+            search_startup_error(&database, &[Some(&timeout)]),
+            database.to_string(),
+        );
+    }
 }

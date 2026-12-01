@@ -10,7 +10,7 @@ pub(crate) async fn get_all_download_links(url: String) -> Result<Vec<String>, B
         .send()
         .await
         .map_err(|e| {
-            eprintln!("Failed to get response from URL: {}", &url);
+            eprintln!("Failed to get response from URL: {}", url);
             eprintln!("Error is: {e}");
             ScrapingError::ReqwestError(e.to_string())
         })
@@ -31,7 +31,7 @@ pub(crate) async fn get_all_download_links(url: String) -> Result<Vec<String>, B
         .text()
         .await
         .map_err(|e| {
-            eprintln!("Failed to get a body from URL: {}", &url);
+            eprintln!("Failed to get a body from URL: {}", url);
             ScrapingError::ReqwestError(e.to_string())
         })
         .unwrap();

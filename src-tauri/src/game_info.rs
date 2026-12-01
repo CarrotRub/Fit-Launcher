@@ -44,7 +44,7 @@ pub fn executable_info_discovery(
         return None;
     }
 
-    let executable_disk_size = dir_size(path_to_folder).unwrap_or_else(|_| metadata.len());
+    let executable_disk_size = dir_size(path_to_folder).unwrap_or(metadata.len());
 
     fn system_time_to_naive_date(system_time: SystemTime) -> Option<NaiveDate> {
         let duration_since_epoch = system_time.duration_since(UNIX_EPOCH).ok()?;
