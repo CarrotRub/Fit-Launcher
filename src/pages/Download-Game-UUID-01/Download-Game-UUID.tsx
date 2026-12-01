@@ -14,6 +14,7 @@ import { CommentsSection } from "./sections/CommentsSection";
 import { GlobalSettingsApi } from "../../api/settings/api";
 import { showError } from "../../helpers/error";
 import createChoiceCheckboxPopup from "../../Pop-Ups/Choice-Checkbox-PopUp/Choice-Checkbox-PopUp";
+import { rememberScroll } from "../../services/scrollMemory";
 
 const GridCard = (props: { children: JSX.Element; class?: string }) => (
     <div class={`flex flex-col ${props.class ?? ""}`}>
@@ -92,7 +93,8 @@ const DownloadGameUUIDPage = () => {
                     />
 
                     {/* Main Content */}
-                    <div class="flex-1 overflow-y-auto custom-scrollbar bg-popup-background">
+                    <div ref={element => rememberScroll(element, () => `game:${location.pathname}`)}
+                        class="flex-1 overflow-y-auto custom-scrollbar bg-popup-background">
                         <div class="max-w-300 md:max-w-full md:px-24 mx-auto p-4 md:p-6">
                             <div class="h-4" />
 
@@ -100,7 +102,7 @@ const DownloadGameUUIDPage = () => {
                                 {/* Left column */}
                                 <div class="flex flex-col gap-6">
                                     <GridCard>
-                                        <GallerySection images={images} />
+                                        <GallerySection images={images} gameHref={gameHref} />
                                     </GridCard>
 
                                     <GridCard>

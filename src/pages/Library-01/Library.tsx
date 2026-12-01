@@ -10,10 +10,12 @@ import createAddLocalGamePopup from "../../Pop-Ups/Add-Local-Game-PopUp/Add-Loca
 import createBasicTextInputPopup from "../../Pop-Ups/Basic-TextInput-PopUp/Basic-TextInput-PopUp";
 
 import createBasicChoicePopup from "../../Pop-Ups/Basic-Choice-PopUp/Basic-Choice-PopUp";
+import { rememberScroll } from "../../services/scrollMemory";
 
 const libraryAPI = new LibraryApi();
 const downloadedCollection = "downloaded_games";
 const queueCollection = "games_to_download";
+const [selectedCollection, selectCollection] = createSignal(downloadedCollection);
 
 function collectionLabel(key: string) {
   if (key === downloadedCollection) return "Downloaded games";
@@ -36,10 +38,8 @@ function readTileSize() {
 function Library() {
   const [collectionList, setCollectionList] = createSignal<Record<string, Game[]>>({});
   const [downloadedGamesList, setDownloadedGamesList] = createSignal<DownloadedGame[]>([]);
-  const [selectedCollection, selectCollection] = createSignal(downloadedCollection);
   const [isLoading, setIsLoading] = createSignal(true);
   const [loadFailed, setLoadFailed] = createSignal(false);
-  let gamesPane: HTMLDivElement | undefined;
   const isDownloadedView = () => selectedCollection() === downloadedCollection;
   const selectedGames = () => collectionList()[selectedCollection()] ?? [];
   const isCustomCollection = () => !isDownloadedView() && selectedCollection() !== queueCollection;
@@ -52,7 +52,6 @@ function Library() {
   function showCollection(key: string) {
     if (selectedCollection() === key) return;
     selectCollection(key);
-    gamesPane?.scrollTo({ top: 0 });
   }
 
   function changeTileSize(size: number) {
@@ -87,6 +86,7 @@ function Library() {
 
       setCollectionList(normalizedCollections);
       setDownloadedGamesList(downloadedGames);
+      if (!Object.hasOwn(normalizedCollections, selectedCollection())) selectCollection(downloadedCollection);
     } catch (err) {
       setLoadFailed(true);
       await showError(err);
@@ -333,7 +333,7 @@ function Library() {
           </Show>
         </header>
 
-        <div ref={gamesPane} class="min-h-0 flex-1 overflow-auto px-5 py-5 [scrollbar-color:var(--color-secondary-30)_transparent] lg:px-6">
+        <div ref={element => rememberScroll(element, () => `library:${selectedCollection()}`)} class="min-h-0 flex-1 overflow-auto px-5 py-5 [scrollbar-color:var(--color-secondary-30)_transparent] lg:px-6">
           <Show when={!isLoading()} fallback={<p role="status" class="py-8 text-sm text-muted">Loading Library…</p>}>
             <Show when={!loadFailed()} fallback={<p role="status" class="py-8 text-sm text-muted">The Library could not be loaded. Reopen it to try again.</p>}>
               <Show when={isDownloadedView()} fallback={

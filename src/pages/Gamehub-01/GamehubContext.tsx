@@ -39,10 +39,10 @@ interface GamehubContextType {
 const GamehubContext = createContext<GamehubContextType>();
 
 const DEFAULT_SIZE_RANGE: SizeRange = { min: 0, max: 100 * 1024 * 1024 * 1024 };
+const [filters, setFilters] = createSignal<FilterState>(DEFAULT_FILTER_STATE);
 
 export function GamehubProvider(props: { children: JSX.Element }) {
   const [data, { refetch }] = createResource(fetchAllGamehubData);
-  const [filters, setFilters] = createSignal<FilterState>(DEFAULT_FILTER_STATE);
 
   onMount(() => {
     let unlisten: UnlistenFn | undefined;

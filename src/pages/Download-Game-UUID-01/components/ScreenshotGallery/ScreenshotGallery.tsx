@@ -1,15 +1,17 @@
 import { Show, For, Accessor, createSignal, createEffect, onCleanup, createMemo } from "solid-js";
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-solid";
 import LazyImage from "../../../../components/LazyImage/LazyImage";
+import { rememberSelection } from "../../../../services/selectionMemory";
 
 interface ScreenshotGalleryProps {
     images: Accessor<string[]>;
+    gameHref: Accessor<string>;
     autoPlayInterval?: number;
     placeholderCount?: number;
 }
 
 export function ScreenshotGallery(props: ScreenshotGalleryProps) {
-    const [currentIndex, setCurrentIndex] = createSignal(0);
+    const [currentIndex, setCurrentIndex] = rememberSelection(() => `screenshots:${props.gameHref()}`, props.images);
     const [touchStartX, setTouchStartX] = createSignal(0);
     const [touchEndX, setTouchEndX] = createSignal(0);
     const [swipeDirection, setSwipeDirection] = createSignal<"left" | "right" | null>(null);
@@ -22,13 +24,6 @@ export function ScreenshotGallery(props: ScreenshotGalleryProps) {
     const placeholderCount = () => props.placeholderCount ?? 5;
 
 
-
-    createEffect(() => {
-        const count = imageCount();
-        if (count > 0 && currentIndex() >= count) {
-            setCurrentIndex(0);
-        }
-    });
 
     const startCycle = () => {
         if (props.autoPlayInterval && imageCount() > 1 && !isHovered()) {
@@ -176,7 +171,7 @@ export function ScreenshotGallery(props: ScreenshotGalleryProps) {
                                 onClick={() => goToImage(index())}
                                 class={`aspect-video rounded-lg overflow-hidden border-2 transition-all bg-secondary-20/30 ${index() === currentIndex() && img()
                                     ? 'border-accent shadow-sm  shadow-secondary/30'
-                                    : 'border-transparent opacity-60 blur-[1px] hover:opacity-100 duration-300 hover:blur-none'
+                                    : 'border-transparent hover:border-primary/40'
                                     }`}
                                 disabled={!img()}
                             >

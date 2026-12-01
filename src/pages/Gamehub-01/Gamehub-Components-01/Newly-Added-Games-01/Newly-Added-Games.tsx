@@ -19,6 +19,7 @@ export default function NewlyAddedGames() {
       </div>
       <Show when={filteredNewlyAdded().length > 0}>
         <Slider
+          memoryKey="gamehub:newly-added"
           images={sliderData().images}
           filePath=""
           titles={sliderData().titles}

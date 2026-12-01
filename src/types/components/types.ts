@@ -90,6 +90,7 @@ export interface IpAddressInputProps {
 }
 
 export interface SliderProps {
+  memoryKey: string;
   images: string[];
   titles: string[];
   hrefs: string[];

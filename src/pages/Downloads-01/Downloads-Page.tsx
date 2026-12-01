@@ -10,12 +10,13 @@ import { AggregatedStatus, DownloadSource } from "../../bindings";
 import { DownloadsStore } from "../../stores/download";
 import { GlobalStatsStore } from "../../stores/globalStats";
 import { ManagerStatusStore } from "../../stores/managerStatus";
+import { rememberScroll } from "../../services/scrollMemory";
 
 type FilterType = DownloadSource | "All" | "Active";
+const [activeFilter, setActiveFilter] = createSignal<FilterType>("All");
 
 const DownloadPage: Component = () => {
     const navigate = useNavigate();
-    const [activeFilter, setActiveFilter] = createSignal<FilterType>("All");
     const { jobs } = DownloadsStore;
 
 
@@ -68,7 +69,7 @@ const DownloadPage: Component = () => {
     const { status: aria2Status, recentErrors, dismissError } = ManagerStatusStore;
 
     return (
-        <div class="min-h-screen bg-gradient-to-br from-background to-background-950 p-4 w-full">
+        <div ref={element => rememberScroll(element, () => "downloads")} class="h-full overflow-y-auto no-scrollbar bg-gradient-to-br from-background to-background-950 p-4 w-full">
             <div class="max-w-[1800px] mx-auto">
                 <Show when={aria2Status().state === "reconnecting" || aria2Status().state === "disconnected"}>
                     <div

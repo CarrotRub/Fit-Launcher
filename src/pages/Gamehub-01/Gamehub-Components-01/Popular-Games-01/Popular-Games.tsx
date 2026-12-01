@@ -5,11 +5,13 @@ import { ChevronLeft, ChevronRight, Star, HardDrive, Languages, Building2, Arrow
 import LoadingPage from '../../../LoadingPage-01/LoadingPage';
 import { useGamehub } from '../../GamehubContext';
 import LazyImage from '../../../../components/LazyImage/LazyImage';
+import { rememberSelection } from '../../../../services/selectionMemory';
 import { extractCompany, extractLanguage, parseGameSize, formatBytesToSize } from '../../../../helpers/gameFilters';
 
 export default function PopularGames() {
   const { popular, loading } = useGamehub();
-  const [selected, setSelected] = createSignal(0);
+  const hrefs = createMemo(() => popular().map(game => game.href));
+  const [selected, setSelected] = rememberSelection(() => "gamehub:popular", hrefs);
   const [isHovered, setIsHovered] = createSignal(false);
   const navigate = useNavigate();
 

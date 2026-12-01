@@ -24,15 +24,24 @@ import type {
   DownloadSettingsPart
 } from "../../types/settings/types";
 import { SettingsProvider, useSettingsContext } from "./SettingsContext";
+import { rememberScroll } from "../../services/scrollMemory";
+
+function SettingsPane() {
+  const { activeCategory } = useSettingsContext();
+  return (
+    <div ref={element => rememberScroll(element, () => `settings:${activeCategory()}`)}
+      class="col-start-2 overflow-y-auto bg-background-70 no-scrollbar">
+      <SettingsContent />
+    </div>
+  );
+}
 
 function SettingsFull(): JSX.Element {
   return (
     <SettingsProvider>
-      <div class="grid grid-cols-[20rem_1fr] h-screen w-screen bg-background">
+      <div class="grid grid-cols-[20rem_1fr] h-full w-full bg-background">
         <SettingsSidebar />
-        <div class="col-start-2 overflow-y-auto  bg-background-70  no-scrollbar">
-          <SettingsContent />
-        </div>
+        <SettingsPane />
       </div>
     </SettingsProvider>
   );

@@ -35,15 +35,16 @@ pub async fn try_high_res_img(src: &str) -> String {
         return src.into();
     }
 
-    let hi = src.replace("240p", "1080p");
-    let mid = hi.replace("jpg.1080p.", "");
-
-    // Fall back to the original src when neither high-res candidate exists
-    tokio::select! {
-        true = head_ok(&hi) => hi,
-        true = head_ok(&mid) => mid,
-        else => src.into(),
+    let hi = src.replace("jpg.240p.", "jpg.1080p.");
+    if head_ok(&hi).await {
+        return hi;
     }
+
+    let original = src.replace("jpg.240p.", "");
+    if head_ok(&original).await {
+        return original;
+    }
+    src.into()
 }
 
 fn read_meta_ts(conn: &rusqlite::Connection) -> Option<DateTime<Utc>> {

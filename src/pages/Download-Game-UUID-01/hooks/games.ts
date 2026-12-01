@@ -37,33 +37,43 @@ export const useGameResource = (href: () => string) => {
 
 export const useGameImages = (href: () => string) => {
   const [images, setImages] = createSignal<string[]>([]);
-  let unlisten: (() => void) | null = null;
-
-  createEffect(async () => {
-    const h = href();
-    if (!h) return;
-
+  createEffect(() => {
+    const link = href();
     setImages([]);
-    unlisten?.();
+    if (!link) return;
 
-    const cached = await cache.getGameImages(h);
-    if (cached.status === "ok") setImages(cached.data);
+    let disposed = false;
+    let stop: (() => void) | undefined;
+    const pending = new Map<number, string>();
+    onCleanup(() => {
+      disposed = true;
+      stop?.();
+    });
 
-    unlisten = await listen<{ game_link: string; image_url: string }>(
-      "game_images::image_ready",
-      (e) => {
-        if (e.payload.game_link === h) {
-          setImages((prev) =>
-            prev.includes(e.payload.image_url)
-              ? prev
-              : [...prev, e.payload.image_url]
-          );
+    void (async () => {
+      try {
+        stop = await listen<{ game_link: string; image_url: string; index: number }>(
+          "game_images::image_ready",
+          ({ payload }) => {
+            if (disposed || payload.game_link !== link) return;
+            pending.set(payload.index, payload.image_url);
+            setImages([...pending].sort(([a], [b]) => a - b).map(([, url]) => url));
+          }
+        );
+        if (disposed) {
+          stop();
+          return;
         }
+      } catch (error) {
+        console.warn("Could not listen for game images:", error);
       }
-    );
+      if (disposed) return;
+      const result = await cache.getGameImages(link);
+      if (!disposed && result.status === "ok") setImages(result.data);
+    })().catch(error => {
+      if (!disposed) console.warn("Could not load game images:", error);
+    });
   });
-
-  onCleanup(() => unlisten?.());
 
   return images;
 };

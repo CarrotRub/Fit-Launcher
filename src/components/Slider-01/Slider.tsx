@@ -4,11 +4,12 @@ import { CircleArrowLeft, CircleArrowRight, MoveRight } from 'lucide-solid';
 import { SliderProps } from '../../types/components/types';
 import { commands } from '../../bindings';
 import LazyImage from '../LazyImage/LazyImage';
+import { rememberSelection } from '../../services/selectionMemory';
 
 const Slider = (props: SliderProps): JSX.Element => {
     const navigate = useNavigate();
     const [clicked, setClicked] = createSignal(false);
-    const [currentIndex, setCurrentIndex] = createSignal(0);
+    const [currentIndex, setCurrentIndex] = rememberSelection(() => props.memoryKey, () => props.hrefs);
     const sliderId = `slider-${crypto.randomUUID()}`;
 
     async function handleImageClick(gameTitle: string, filePath: string, gameHref: string) {

@@ -1,9 +1,6 @@
 use std::{
     fmt::Display,
-    sync::{
-        Arc, LazyLock,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, LazyLock, atomic::Ordering},
     time::Duration,
 };
 
@@ -15,7 +12,10 @@ use specta::specta;
 
 use fit_launcher_config::client::dns::CUSTOM_DNS_CLIENT;
 use tauri::{Url, async_runtime::spawn_blocking};
-use tokio::{io::AsyncWriteExt as _, sync::Semaphore};
+use tokio::{
+    io::AsyncWriteExt as _,
+    sync::{Mutex, Semaphore},
+};
 use tracing::{debug, error, info, trace, warn};
 
 use crate::{
@@ -23,7 +23,7 @@ use crate::{
 };
 
 static PER_HOST_SEMAPHORE: LazyLock<SkipMap<String, Semaphore>> = LazyLock::new(SkipMap::new);
-static URL_DOWNLOAD_CACHING: LazyLock<SkipMap<String, Arc<AtomicBool>>> =
+static URL_DOWNLOAD_CACHING: LazyLock<SkipMap<String, Arc<Mutex<()>>>> =
     LazyLock::new(SkipMap::new);
 
 #[tauri::command]
@@ -75,20 +75,15 @@ pub async fn cached_download_image(
     manager: tauri::State<'_, Arc<CacheManager>>,
     image_url: String,
 ) -> Result<String, CacheError> {
-    let entry = URL_DOWNLOAD_CACHING
-        .get_or_insert_with(image_url.clone(), || Arc::new(AtomicBool::new(false)));
-    let caching = entry.value().clone();
-
-    // Note: this is best-effort to reduce repeated download
-    while caching.load(Ordering::Acquire) {
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    caching.store(true, Ordering::Release);
+    let entry =
+        URL_DOWNLOAD_CACHING.get_or_insert_with(image_url.clone(), || Arc::new(Mutex::new(())));
+    let lock = entry.value().clone();
+    drop(entry);
+    let cache_guard = lock.lock_owned().await;
 
     // Check cache first
     if let Ok(data_uri) = data_uri_from_cache(&manager, &image_url).await {
         trace!("cache hit: {image_url}");
-        caching.store(false, Ordering::Release);
         return Ok(data_uri);
     }
 
@@ -141,14 +136,13 @@ pub async fn cached_download_image(
 
                 tauri::async_runtime::spawn(async move {
                     cache_image_async(manager, image_url_clone, mime_clone, bytes, file_size).await;
-                    caching.store(false, Ordering::Release);
+                    drop(cache_guard);
                 });
 
                 return Ok(data_uri);
             }
             Err(e) if try_ == try_times - 1 => {
                 error!("failed to download {image_url}: {e}");
-                caching.store(false, Ordering::Release);
                 return Err(e.into());
             }
             Err(e) => {

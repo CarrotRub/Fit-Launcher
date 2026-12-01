@@ -21,7 +21,7 @@ use tokio::sync::Mutex;
 use tracing::{info, warn};
 
 use fit_launcher_config::client::dns::CUSTOM_DNS_CLIENT;
-use fit_launcher_scraping::db;
+use fit_launcher_scraping::{db, discovery::try_high_res_img};
 
 // Define a shared boolean flag
 static STOP_FLAG: AtomicBool = AtomicBool::new(false);
@@ -38,12 +38,6 @@ pub struct GameImageReadyPayload {
     pub image_url: String,
     pub index: usize,
     pub total: usize,
-}
-
-/// Helper function.
-async fn check_url_status(url: &str) -> anyhow::Result<bool> {
-    let response = CUSTOM_DNS_CLIENT.read().await.head(url).send().await?;
-    Ok(response.status().is_success())
 }
 
 fn parse_image_links(body: &str, start: usize) -> anyhow::Result<Vec<String>> {
@@ -69,34 +63,6 @@ fn parse_image_links(body: &str, start: usize) -> anyhow::Result<Vec<String>> {
     Ok(images)
 }
 
-async fn process_image_link(src_link: String) -> Option<String> {
-    if !src_link.contains("jpg.240p.") {
-        return None;
-    }
-
-    let primary_image = src_link.replace("240p", "1080p");
-    let fallback_image = primary_image.replace("jpg.1080p.", "");
-
-    let candidates = vec![primary_image, fallback_image];
-
-    let valid_urls: Vec<_> = futures::stream::iter(candidates)
-        .map(|url| async move {
-            if check_url_status(&url).await.unwrap_or(false) {
-                Some(url)
-            } else {
-                None
-            }
-        })
-        .buffer_unordered(2)
-        .filter_map(|x| async move { x })
-        .collect()
-        .await;
-
-    valid_urls
-        .first()
-        .map(|url| format!("https://wsrv.nl/?url={}&w=1000&q=80&output=webp", url))
-}
-
 async fn scrape_and_emit_images(app_handle: &AppHandle, game_link: &str) -> Result<Vec<String>> {
     if STOP_FLAG.load(Ordering::Relaxed) {
         return Err(anyhow::anyhow!("Cancelled the Event..."));
@@ -115,13 +81,14 @@ async fn scrape_and_emit_images(app_handle: &AppHandle, game_link: &str) -> Resu
     let total = initial_images.len();
 
     // Process each image and emit events as they complete for UX
-    let processed_images = futures::stream::iter(initial_images.into_iter().enumerate())
+    let mut processed_images = futures::stream::iter(initial_images.into_iter().enumerate())
         .map(|(index, img_link)| {
             let app_handle = app_handle.clone();
             let game_link = game_link.to_string();
 
             async move {
-                if let Some(url) = process_image_link(img_link).await {
+                if img_link.contains("jpg.240p.") {
+                    let url = try_high_res_img(&img_link).await;
                     let _ = app_handle.emit(
                         "game_images::image_ready",
                         GameImageReadyPayload {
@@ -131,7 +98,7 @@ async fn scrape_and_emit_images(app_handle: &AppHandle, game_link: &str) -> Resu
                             total,
                         },
                     );
-                    Some(url)
+                    Some((index, url))
                 } else {
                     None
                 }
@@ -142,7 +109,8 @@ async fn scrape_and_emit_images(app_handle: &AppHandle, game_link: &str) -> Resu
         .collect::<Vec<_>>()
         .await;
 
-    Ok(processed_images)
+    processed_images.sort_unstable_by_key(|(index, _)| *index);
+    Ok(processed_images.into_iter().map(|(_, url)| url).collect())
 }
 
 // Cache with a capacity of 100
@@ -167,7 +135,7 @@ pub async fn get_games_images(
         .path()
         .app_cache_dir()
         .unwrap_or_default()
-        .join("game_images_cache.json");
+        .join("game_images_cache_v2.json");
 
     {
         let mut cache = image_cache.lock().await;
@@ -194,7 +162,11 @@ pub async fn get_games_images(
         db::get_game_by_hash(&conn, url_hash)
     }) && !game.secondary_images.is_empty()
     {
-        game.secondary_images
+        futures::stream::iter(game.secondary_images)
+            .map(|url| async move { try_high_res_img(&url).await })
+            .buffered(5)
+            .collect::<Vec<_>>()
+            .await
     } else {
         scrape_and_emit_images(&app_handle, &game_link).await?
     };
