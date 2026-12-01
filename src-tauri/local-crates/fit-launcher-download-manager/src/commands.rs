@@ -19,6 +19,7 @@ use std::{
     sync::Arc,
 };
 use tauri::State;
+#[cfg_attr(not(windows), allow(unused))]
 use tracing::{error, info};
 use uuid::Uuid;
 
