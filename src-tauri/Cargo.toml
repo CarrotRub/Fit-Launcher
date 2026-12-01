@@ -36,11 +36,11 @@ inherits = 'release'
 tauri = { workspace = true }
 tauri-plugin-dialog = "2.4.2"
 tauri-plugin-shell = { workspace = true }
-tauri-plugin-fs = "2.4.4"
+tauri-plugin-fs = "2.5.0"
 tauri-plugin-process = "2.3.1"
 tauri-plugin-store = "2.4.1"
 tauri-plugin-single-instance = "2.3.6"
-tauri-plugin-updater = { version = "2.9.0", features = ["rustls-tls"] }
+tauri-plugin-updater = { version = "2.14.1", features = ["rustls-tls"] }
 tauri-helper = { workspace = true }
 
 # Specta for bindings & TypeScript generation
@@ -126,7 +126,7 @@ resolver = "3"
 
 #TODO: Clean unused deps
 [workspace.dependencies]
-tauri = { version = "2.9.5", features = [
+tauri = { version = "2.12", features = [
     "protocol-asset",
     "tray-icon",
     "devtools",
@@ -164,7 +164,6 @@ reqwest = { version = "0.12.24", features = [
     "gzip",
     "brotli",
     "deflate",
-    "hickory-dns",
 ] }
 curl = { version = "0.4.49", features = ["static-curl"] }
 parking_lot = "0.12.5"
@@ -178,7 +177,7 @@ tracing-appender = "0.2.3"
 tokio = { version = "1.48.0", features = ["full"] }
 serde = { version = "1.0.209", features = ["derive"] }
 serde_json = "1.0.127"
-serde_with = "3.12.0"
+serde_with = "3.21.0"
 directories = "6.0.0"
 uiautomation = "0.24.2"
 windows = { version = "0.62.2", features = [
@@ -204,7 +203,7 @@ fit-launcher-integrations = { path = "./local-crates/fit-launcher-integrations" 
 fit-launcher-cache = { path = "./local-crates/fit-launcher-cache" }
 fit-launcher-game-comments = { path = "./local-crates/fit-launcher-game-comments" }
 
-hickory-resolver = { version = "0.25.2", features = ["https-ring"] }
+hickory-resolver = { version = "0.26.2", features = ["https-ring"] }
 once_cell = "1.21.3"
 rand = { version = "0.9.4", features = ["small_rng"] }
 futures = "0.3.31"

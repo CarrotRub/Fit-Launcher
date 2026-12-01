@@ -8,15 +8,15 @@ use std::{
 };
 
 use hickory_resolver::{
-    TokioResolver, name_server::TokioConnectionProvider, proto::xfer::Protocol,
-    system_conf::read_system_conf,
+    TokioResolver,
+    config::{ConnectionConfig, NameServerConfig, ResolverConfig, ResolverOpts},
+    net::runtime::TokioRuntimeProvider,
 };
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use tracing::{debug, info, warn};
 
 use crate::client::dns::FitLauncherDnsConfig;
 
-use hickory_resolver::config::*;
 use std::io;
 
 /// Short timeout to avoid blocking the app when VPN providers block direct DNS (e.g., 1.1.1.1).
@@ -153,54 +153,46 @@ async fn resolve_with_system_dns(
 
 /// Uses OS DNS config which works through VPN tunnels.
 fn new_system_resolver() -> io::Result<TokioResolver> {
-    let (config, opts) = read_system_conf().map_err(|e| io::Error::other(e.to_string()))?;
-
-    Ok(
-        TokioResolver::builder_with_config(config, TokioConnectionProvider::default())
-            .with_options(opts)
-            .build(),
-    )
+    TokioResolver::builder_tokio()
+        .and_then(|builder| builder.build())
+        .map_err(io::Error::other)
 }
 
 /// Aggressive timeouts (2s, 1 attempt) ensure fast fallback when custom DNS is blocked.
 pub fn new_resolver_with_config(dns_config: &FitLauncherDnsConfig) -> io::Result<TokioResolver> {
-    let protocol = match dns_config.protocol.to_uppercase().as_str() {
-        "UDP" => Protocol::Udp,
-        "HTTPS" => Protocol::Https,
-        other => {
-            eprintln!("Unknown protocol in dns.json: {other}");
-            Protocol::Udp
-        }
-    };
-
-    info!("Primary IP Address: {:#?}", dns_config.primary);
-
-    let primary_str = dns_config.primary.clone().unwrap_or("1.1.1.1".to_string());
-
-    let custom_socket_vec_addr: SocketAddr = match primary_str.parse::<SocketAddr>() {
-        Ok(socket_addr) => socket_addr,
+    let primary = dns_config.primary.as_deref().unwrap_or("1.1.1.1");
+    let (ip, port) = match primary.parse::<SocketAddr>() {
+        Ok(address) => (address.ip(), Some(address.port())),
         Err(_) => {
-            // IP without port - default to standard DNS port 53.
-            let primary_ip: IpAddr = primary_str
-                .parse()
-                .expect("Invalid primary DNS address in dns.json");
-            SocketAddr::new(primary_ip, 53)
+            let ip = primary
+                .parse::<IpAddr>()
+                .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?;
+            (ip, None)
         }
     };
-    let custom_name_server_config = NameServerConfig::new(custom_socket_vec_addr, protocol);
+    info!("Primary DNS address: {ip}");
 
-    let mut custom_resolver_dns_config = ResolverConfig::new();
-    custom_resolver_dns_config.add_name_server(custom_name_server_config);
+    let mut connection = match dns_config.protocol.to_ascii_uppercase().as_str() {
+        "UDP" => ConnectionConfig::udp(),
+        "HTTPS" => ConnectionConfig::https(Arc::from(ip.to_string()), None),
+        other => {
+            warn!("Unknown protocol in dns.json: {other}");
+            ConnectionConfig::udp()
+        }
+    };
+    if let Some(port) = port {
+        connection.port = port;
+    }
+    let resolver_config =
+        ResolverConfig::from_name_servers(vec![NameServerConfig::new(ip, true, vec![connection])]);
 
     // Fast failure is critical - system DNS fallback handles retries.
     let mut opts = ResolverOpts::default();
     opts.timeout = Duration::from_secs(2);
     opts.attempts = 1;
 
-    Ok(TokioResolver::builder_with_config(
-        custom_resolver_dns_config,
-        TokioConnectionProvider::default(),
-    )
-    .with_options(opts)
-    .build())
+    TokioResolver::builder_with_config(resolver_config, TokioRuntimeProvider::default())
+        .with_options(opts)
+        .build()
+        .map_err(io::Error::other)
 }
