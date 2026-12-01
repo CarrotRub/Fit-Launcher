@@ -1,6 +1,6 @@
 import { Switch, Match, Show, JSX, createResource, createEffect } from "solid-js";
 import { useLocation } from "@solidjs/router";
-import LoadingPage from "../LoadingPage-01/LoadingPage";
+import { GameDetailsSkeleton } from "./sections/GameDetailsSkeleton";
 import { useDebridCache, useFavorites, useGameDatabase, useGameDetails, useGameImages, useGameResource } from "./hooks/games";
 import { ErrorNotFound } from "./sections/ErrorNotFound";
 import { TopbarSection } from "./sections/TopbarSection";
@@ -77,7 +77,10 @@ const DownloadGameUUIDPage = () => {
     return (
         <Switch>
             <Match when={game.loading}>
-                <LoadingPage />
+                <div class="flex flex-col h-full">
+                    <TopbarSection isSaved={favorites.isSaved} onToggleDownloadLater={favorites.toggle} loading />
+                    <GameDetailsSkeleton />
+                </div>
             </Match>
 
             <Match when={!game.loading && !game()}>
