@@ -262,10 +262,11 @@ impl ControllerManager {
             return Ok(false);
         }
 
-        if let Some(job) = state
-            .install_queue
-            .pop_front_if(|front| front.job_id == job_id)
-        {
+        if state.install_queue.front().map(|job| job.job_id) != Some(job_id) {
+            return Ok(false);
+        }
+
+        if let Some(job) = state.install_queue.pop_front() {
             state.current_install = Some(job_id);
             state.current_install_slug = Some(job.slug.clone()); // For UI
             info!("Claiming install slot for job {} ({})", job_id, job.slug);
