@@ -1,4 +1,4 @@
-import { Show, createSignal } from "solid-js";
+import { createSignal } from "solid-js";
 import { render } from "solid-js/web";
 import { Modal } from "../Modal/Modal";
 import { CheckboxPopupProps } from "../../types/popup";
@@ -29,6 +29,7 @@ export default function createChoiceCheckboxPopup(props: CheckboxPopupProps) {
         () => (
             <Modal
                 infoTitle={props.infoTitle}
+                infoMessage={props.infoMessage}
                 infoFooter={props.infoFooter}
                 cancelLabel={props.cancelLabel}
                 confirmLabel={props.confirmLabel}
@@ -38,12 +39,6 @@ export default function createChoiceCheckboxPopup(props: CheckboxPopupProps) {
                 disabledConfirm={props.disabledConfirm}
             >
                 <div class="space-y-4">
-                    <Show when={props.infoMessage}>
-                        <div class="text-text">
-                            <p innerHTML={props.infoMessage!}></p>
-                        </div>
-                    </Show>
-
                     <label class="flex items-center gap-2 cursor-pointer select-none">
                         <CheckboxClassic
                             checked={checked()}

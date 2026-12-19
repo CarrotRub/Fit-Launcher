@@ -78,7 +78,7 @@ export default function PathInput(props: PathInputProps) {
                     onBlur={() => setIsFocused(false)}
                     class={`
                       flex-1  px-4 bg-transparent
-                      text-text placeholder:text-muted/60
+                      text-text placeholder:text-text/55
                       focus:outline-none
                     `}
                 />

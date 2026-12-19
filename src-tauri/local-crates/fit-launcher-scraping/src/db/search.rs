@@ -44,12 +44,20 @@ pub fn replace_fts_entries(
     Ok(())
 }
 
+#[derive(Debug, Serialize, Type)]
+pub struct SearchResult {
+    pub slug: String,
+    pub title: String,
+    pub href: String,
+    pub img: Option<String>,
+}
+
 /// Query the FTS index using BM25 ranking.
 pub fn query_fts(
     conn: &Connection,
     query: &str,
     limit: usize,
-) -> Result<Vec<SearchIndexEntry>, ScrapingError> {
+) -> Result<Vec<SearchResult>, ScrapingError> {
     let fts_query = query
         .split_whitespace()
         .filter(|term| term.chars().any(char::is_alphanumeric))
@@ -61,18 +69,20 @@ pub fn query_fts(
     }
 
     let mut stmt = conn.prepare(
-        "SELECT slug, title, href FROM games_fts 
-         WHERE games_fts MATCH ?1 
-         ORDER BY rank 
+        "SELECT games_fts.slug, games_fts.title, games_fts.href, games.img
+         FROM games_fts LEFT JOIN games ON games.href = games_fts.href
+         WHERE games_fts MATCH ?1
+         ORDER BY games_fts.rank
          LIMIT ?2",
     )?;
 
     let results = stmt
         .query_map(params![&fts_query, limit as i64], |row| {
-            Ok(SearchIndexEntry {
+            Ok(SearchResult {
                 slug: row.get(0)?,
                 title: row.get(1)?,
                 href: row.get(2)?,
+                img: row.get(3)?,
             })
         })?
         .filter_map(|r| r.ok())
@@ -112,7 +122,18 @@ mod tests {
             href: "https://example.test/titanfall-2/".into(),
         }];
         replace_fts_entries(&conn, &entries).unwrap();
-        assert_eq!(query_fts(&conn, "titan 2", 25).unwrap().len(), 1);
+        conn.execute_batch("CREATE TABLE games (href TEXT PRIMARY KEY, img TEXT)")
+            .unwrap();
+        assert!(query_fts(&conn, "titan 2", 25).unwrap()[0].img.is_none());
+        conn.execute(
+            "INSERT INTO games VALUES (?1, 'cover.jpg')",
+            [&entries[0].href],
+        )
+        .unwrap();
+        assert_eq!(
+            query_fts(&conn, "titan 2", 25).unwrap()[0].img.as_deref(),
+            Some("cover.jpg")
+        );
         assert_eq!(query_fts(&conn, "Titanfall: \"2\"", 25).unwrap().len(), 1);
         assert!(query_fts(&conn, r#""!*"#, 25).unwrap().is_empty());
 

@@ -4,9 +4,9 @@ import { File } from "../../bindings";
 
 const DownloadFiles: Component<{ gameFiles: Record<string, File> }> = (props) => {
     return (
-        <div class="border-t border-secondary-20/30 p-4 space-y-3">
+        <div class="border-t border-secondary-20/30 px-4 pb-3">
             <div class="space-y-2">
-                <For each={Object.values(props.gameFiles)} fallback={<div class="text-muted/80">No files found.</div>}>
+                <For each={Object.values(props.gameFiles)} fallback={<div class="text-text/70">No file details available yet.</div>}>
                     {(file) => (
                         <FileRow file={file} />
                     )}
@@ -30,14 +30,14 @@ const FileRow: Component<{ file: File }> = (props) => {
                 <span class="truncate max-w-[200px] sm:max-w-md font-medium text-text">
                     {getFileNameFromPath(props.file.path)}
                 </span>
-                <span class="text-muted/80">{progress().toFixed(1)}%</span>
+                <span class="text-text/70">{progress().toFixed(1)}%</span>
             </div>
 
             <div class="w-full h-1.5 bg-secondary-20/30 rounded-full overflow-hidden">
                 <ProgressBar progress={progress} />
             </div>
 
-            <div class="flex justify-between text-xs text-muted/80 mt-1">
+            <div class="flex justify-between text-xs text-text/70 mt-1">
                 <span>{formatBytes(props.file.completedLength)}</span>
                 <span>{formatBytes(props.file.length)}</span>
             </div>

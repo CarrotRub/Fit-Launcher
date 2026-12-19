@@ -1,11 +1,26 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="blue-cyan">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Fit Launcher</title>
 
+  <link rel="stylesheet" href="./src/themes.css">
+  <script>
+    const root = document.documentElement;
+    try {
+      root.dataset.theme = localStorage.getItem("theme") || "blue-cyan";
+      const saved = JSON.parse(localStorage.getItem("customSplashPalette") || "null");
+      if (saved?.theme === root.dataset.theme) {
+        for (const [name, value] of Object.entries(saved.colors)) {
+          if (/^--color-[a-z0-9-]+$/.test(name) && CSS.supports("color", value)) {
+            root.style.setProperty(name, value);
+          }
+        }
+      }
+    } catch { root.dataset.theme = "blue-cyan"; }
+  </script>
   <style>
     * {
       box-sizing: border-box;
@@ -44,17 +59,17 @@
       align-items: center;
       gap: 12px;
 
-      background: #202329;
-      border: 1px solid #343940;
-      border-radius: 12px;
-      color: #f0f4f5;
+      background: var(--color-popup-background);
+      border: 1px solid var(--color-secondary-30);
+      border-radius: var(--corner-surface);
+      color: var(--color-text);
     }
 
     .spinner {
       width: 44px;
       height: 44px;
-      border: 3px solid #363e45;
-      border-top-color: #73dbe1;
+      border: 3px solid var(--color-secondary-20);
+      border-top-color: var(--color-accent);
       border-radius: 50%;
       animation: spin 0.9s linear infinite;
       margin-bottom: 8px;
@@ -70,12 +85,12 @@
     .subtitle {
       font-size: 13px;
       font-weight: 400;
-      color: #969da6;
+      color: var(--color-muted);
     }
 
     .hint {
       margin: 4px 0 0;
-      color: #c6cdd4;
+      color: var(--color-text);
       font-size: 13px;
       line-height: 1.45;
     }
@@ -84,8 +99,8 @@
       width: 140px;
       height: 3px;
       margin-top: 12px;
-      background: #363e45;
-      border-radius: 10px;
+      background: var(--color-secondary-20);
+      border-radius: var(--corner-pill);
       overflow: hidden;
     }
 
@@ -94,7 +109,7 @@
       display: block;
       width: 40%;
       height: 100%;
-      background: #73dbe1;
+      background: var(--color-accent);
       border-radius: inherit;
       animation: loading 1.4s ease-in-out infinite;
     }
@@ -131,6 +146,11 @@
 </head>
 
 <body>
+  <script>
+    if (!getComputedStyle(document.documentElement).getPropertyValue("--color-background")) {
+      document.documentElement.dataset.theme = "blue-cyan";
+    }
+  </script>
   <div class="loading" role="status">
     <div class="spinner" aria-hidden="true"></div>
     <span class="title">Fit Launcher</span>

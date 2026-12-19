@@ -20,7 +20,7 @@ export function queueImage(src: string): ImageRequest {
 
   const request: ImageRequest = new Promise((resolve, reject) => {
     queue.push(() => {
-      void commands.cachedDownloadImage(src).then(resolve, reject).finally(() => {
+      void commands.cachedDownloadImage(src, false).then(resolve, reject).finally(() => {
         inFlight.delete(src);
         active--;
         startNext();

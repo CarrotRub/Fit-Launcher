@@ -96,7 +96,7 @@ export default function createDownloadPopup(props: DownloadPopupProps) {
 
     return (
       <Modal {...props} onClose={destroy} onConfirm={handleConfirm}>
-        <div class="p-4">
+        <div>
           <Show when={isInitialized()} fallback={
             <div class="flex flex-col items-center justify-center py-8">
               <Loader2 class="w-8 h-8 text-accent animate-spin mb-4" />
@@ -167,16 +167,16 @@ export default function createDownloadPopup(props: DownloadPopupProps) {
 
 
               {/* Installation Options */}
-              <div class="space-y-3">
+              <div class="space-y-2">
                 <h3 class="text-sm font-medium text-muted flex items-center gap-2">
                   <Settings class="w-4 h-4 text-accent" />
                   Installation Options
                 </h3>
-                <div class="space-y-2 bg-popup/50  px-4 py-3 rounded-lg border border-secondary-20 backdrop-blur-sm shadow-sm">
+                <div class="divide-y divide-text/5">
                   <For each={checkboxOptions}>
                     {([labelText, key]) => (
                       <label
-                        class="flex items-center justify-between gap-3 cursor-pointer w-full py-2 px-3 rounded-md transition-all  hover:bg-secondary-20/30 border border-transparent hover:border-accent"
+                        class="flex items-center justify-between gap-3 cursor-pointer w-full py-2.5 transition-colors hover:bg-text/5"
                       >
                         <span class="text-sm text-text group-hover:text-primary transition-colors">
                           {labelText}

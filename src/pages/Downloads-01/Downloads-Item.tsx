@@ -16,7 +16,7 @@ const installationApi = new InstallationApi();
 
 const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Promise<void> }> = (props) => {
     const [filesExpanded, setFilesExpanded] = createSignal(false);
-    const [jobStatus, setJobStatus] = createSignal<AggregatedStatus | null>(null);
+    const [jobStatus, setJobStatus] = createSignal<AggregatedStatus | null>(props.item().status ?? null);
     const [fileStore, setFileStore] = createStore<Record<string, File>>({});
     const [installState, setInstallState] = createSignal<"idle" | "installing" | "failed" | "success">("idle");
     const [installError, setInstallError] = createSignal<string | null>(null);
@@ -24,7 +24,7 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
 
     onMount(() => {
         const saved = localStorage.getItem(`job-${props.item().id}`);
-        if (saved) setJobStatus(JSON.parse(saved));
+        if (saved && !jobStatus()) setJobStatus(JSON.parse(saved));
 
         // Check initial state from installer service
         if (installerService.isInstallFailed(props.item().id)) {
@@ -88,14 +88,14 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
 
 
     const actionMap = {
-        active: { label: "PAUSE", icon: <Pause class="w-5 h-5" /> },
-        complete: { label: "INSTALL", icon: <Settings class="w-5 h-5" /> },
-        paused: { label: "RESUME", icon: <Play class="w-5 h-5" /> },
-        waiting: { label: "RESUME", icon: <Play class="w-5 h-5" /> },
-        error: { label: "RESUME", icon: <Play class="w-5 h-5" /> },
-        removed: { label: "RESUME", icon: <Play class="w-5 h-5" /> },
-        installing: { label: "INSTALLING", icon: <Settings class="w-5 h-5 animate-spin" /> },
-        install_failed: { label: "RETRY", icon: <RefreshCw class="w-5 h-5" /> },
+        active: { label: "Pause", icon: <Pause class="size-4" /> },
+        complete: { label: "Install", icon: <Settings class="size-4" /> },
+        paused: { label: "Resume", icon: <Play class="size-4" /> },
+        waiting: { label: "Resume", icon: <Play class="size-4" /> },
+        error: { label: "Resume", icon: <Play class="size-4" /> },
+        removed: { label: "Resume", icon: <Play class="size-4" /> },
+        installing: { label: "Installing", icon: <Settings class="size-4 animate-spin" /> },
+        install_failed: { label: "Retry", icon: <RefreshCw class="size-4" /> },
     };
     const currentAction = createMemo(() => {
         const state = props.item().state;
@@ -111,7 +111,7 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
         }
 
         if (state === "active" && status?.upload_speed && status.upload_speed > 0 && status.completed_length == status.total_length) {
-            return { label: "WAITING FOR PAUSE", icon: <Pause class="w-5 h-5 animate-pulse" /> };
+            return { label: "Pausing…", icon: <Pause class="size-4 animate-pulse" /> };
         }
 
         if (state === "complete") {
@@ -177,12 +177,15 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
 
     createEffect(() => {
         const status = jobStatus();
-        if (!status) return;
+        if (!status) {
+            setFileStore(reconcile({}));
+            return;
+        }
 
         const newFiles: Record<string, File> = {};
 
         for (const fs of Object.values(status.per_file)) {
-            for (const f of fs!.files ?? []) {
+            for (const f of fs?.files ?? []) {
                 newFiles[f.path] = f;
             }
         }
@@ -224,6 +227,8 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
     const completedLength = () => jobStatus()?.completed_length ?? 0;
 
     const progressPercentage = () => {
+        if (props.item().state === "complete") return "100.0";
+        if (props.item().source === "Torrent") return (jobStatus()?.progress_percentage ?? 0).toFixed(1);
         const total = ddlTotalSize();
         const completed = completedLength();
 
@@ -232,27 +237,20 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
     };
 
     return (
-        <div class="bg-popup rounded-xl border border-secondary-20/60 hover:border-accent/40 transition-all overflow-hidden group">
-            <div class="flex flex-col md:flex-row h-full">
-                <div class="flex items-center p-4 md:w-1/3 md:border-r border-secondary-20/50 relative">
-                    <div class={`absolute top-1.5 left-4 px-2 py-1 rounded-md text-xs font-medium tracking-wide ${props.item().source === "Torrent"
-                        ? "bg-blue-500/10 text-blue-400 border border-blue-500/70"
-                        : "bg-purple-500/10 text-purple-400 border border-purple-500/70"
-                        }`}
-                    >
-                        {props.item().source === "Torrent" ? "TORRENT" : "DIRECT"}
-                    </div>
-
+        <div class="@container bg-popup-background/80 rounded-xl border border-text/10 hover:border-text/20 transition-colors overflow-hidden group">
+            <div class="grid grid-cols-1 items-center gap-4 p-4 @min-[680px]:grid-cols-[30%_minmax(0,1fr)]">
+                <div class="flex items-center min-w-0">
                     <img
                         src={props.item().game.img}
                         alt={props.item().game.title}
-                        class="w-16 h-16 rounded-lg object-cover mt-5 mr-4 border border-secondary-20/30 group-hover:border-accent/30 transition-colors"
+                        class="size-14 @min-[940px]:size-16 rounded-lg object-cover shrink-0 mr-3 @min-[940px]:mr-4 border border-secondary-20/30 group-hover:border-accent/30 transition-colors"
                     />
-                    <div class="flex-1 min-w-0 mt-5">
-                        <h3 class="font-medium line-clamp-2 text-text group-hover:text-primary transition-colors">
+                    <div class="flex-1 min-w-0">
+                        <h3 class="font-medium line-clamp-2 text-text">
                             {props.item().game.title}
                         </h3>
-                        <div class="flex items-center gap-2 mt-1 text-sm text-muted/80">
+                        <div class="flex items-center gap-2 mt-1.5 text-xs text-text/70">
+                            <span>{props.item().source === "Torrent" ? "Torrent" : "Direct"}</span>
                             <HardDrive class="w-4 h-4 opacity-70" />
 
                             <span>
@@ -265,29 +263,29 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
                     </div>
                 </div>
 
-                <div class="flex-1 flex flex-col">
-                    <div class="flex flex-col h-full sm:flex-row items-center gap-4 p-4">
+                <div class="min-w-0">
+                    <div class="flex flex-wrap items-center gap-3 @min-[940px]:gap-5">
                         {/* Speeds */}
-                        <div class="flex gap-4 sm:gap-6">
-                            <div class="flex items-center gap-2 min-w-[100px]">
-                                <div class="p-1.5 rounded-md bg-green-500/10">
-                                    <ArrowDown class="w-4 h-4 text-green-400" />
+                        <div class="flex flex-col gap-1 tabular-nums @min-[940px]:flex-row @min-[940px]:gap-5">
+                            <div class="flex items-center gap-2 min-w-24">
+                                <div class="text-muted">
+                                    <ArrowDown class="size-4" />
                                 </div>
                                 <div class="text-sm">
-                                    <p class="text-xs text-muted/80">DOWNLOAD</p>
-                                    <p class="font-medium text-text">
+                                    <p class="sr-only @min-[940px]:not-sr-only text-xs text-text/70">Download</p>
+                                    <p class="font-medium text-text whitespace-nowrap">
                                         {formatSpeed(jobStatus()?.download_speed)}
                                     </p>
                                 </div>
                             </div>
 
-                            <div class="flex items-center gap-2 min-w-[100px]">
-                                <div class="p-1.5 rounded-md bg-blue-500/10">
-                                    <ArrowUp class="w-4 h-4 text-blue-400" />
+                            <div class="flex items-center gap-2 min-w-24">
+                                <div class="text-muted">
+                                    <ArrowUp class="size-4" />
                                 </div>
                                 <div class="text-sm">
-                                    <p class="text-xs text-muted/80">UPLOAD</p>
-                                    <p class="font-medium text-text">
+                                    <p class="sr-only @min-[940px]:not-sr-only text-xs text-text/70">Upload</p>
+                                    <p class="font-medium text-text whitespace-nowrap">
                                         {formatSpeed(jobStatus()?.upload_speed)}
                                     </p>
                                 </div>
@@ -295,8 +293,8 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
                         </div>
 
                         {/* Progress bar */}
-                        <div class="flex-1 min-w-0 w-full">
-                            <div class="flex justify-between text-xs text-muted/80 mb-1.5">
+                        <div class="flex-1 min-w-28">
+                            <div class="flex justify-between text-xs text-text/70 mb-2 gap-2 tabular-nums">
                                 <span class="capitalize">
                                     {installState() === "failed" ? (
                                         <span
@@ -313,23 +311,19 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
                                         <span class="text-accent">Installing...</span>
                                     ) : props.item().state === "complete" ? (
                                         "Completed"
-                                    ) : props.item() ? (
-                                        "Downloading..."
-                                    ) : (
-                                        "Waiting..."
-                                    )}
+                                    ) : props.item().state === "active" ? "Downloading" : props.item().state}
                                 </span>
-                                <span class="font-medium text-text">{props.item().source === "Ddl" ? progressPercentage() : jobStatus()?.progress_percentage.toFixed(1)}%</span>
+                                <span class="font-medium text-text">{progressPercentage()}%</span>
                             </div>
-                            <div class="w-full h-2 bg-secondary-20/30 rounded-full overflow-hidden">
+                            <div class="w-full h-1.5 bg-text/10 rounded-full overflow-hidden">
                                 <div
                                     class={`h-full transition-all duration-500 ease-out ${installState() === "failed"
                                         ? "bg-gradient-to-r from-red-500 to-red-400"
                                         : installState() === "installing"
-                                            ? "bg-gradient-to-r from-accent to-primary/80 animate-pulse"
-                                            : "bg-gradient-to-r from-accent to-primary/80"
+                                            ? "bg-accent animate-pulse"
+                                            : "bg-accent"
                                         }`}
-                                    style={{ width: `${props.item().source === "Ddl" ? progressPercentage() : jobStatus()?.progress_percentage.toFixed(1)}%` }}
+                                    style={{ width: `${progressPercentage()}%` }}
                                 />
                             </div>
                         </div>
@@ -337,17 +331,18 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
                         {/* Buttons */}
                         <div class="flex items-center gap-2 ml-auto">
                             <Button
-                                variant="bordered"
+                                size="sm" variant="bordered"
                                 onClick={toggleAction}
                                 label={currentAction().label}
                                 icon={currentAction().icon}
-                                class={installState() === "failed" ? "!border-red-400/50 !text-red-400 hover:!bg-red-500/10" : ""}
+                                class={installState() === "failed" ? "min-w-26 !border-red-400/50 !text-red-400 hover:!bg-red-500/10" : "min-w-26"}
                             />
 
 
                             <Button
                                 variant="glass"
                                 size="sm"
+                                ariaLabel={filesExpanded() ? "Hide files" : "Show files"}
                                 onClick={() => setFilesExpanded(!filesExpanded())}
                                 icon={
                                     filesExpanded() ? (
@@ -360,28 +355,24 @@ const DownloadItem: Component<{ item: Accessor<Job>; refreshDownloads?: () => Pr
                             />
 
                             <Button
-                                variant="bordered"
+                                size="sm" variant="quiet"
+                                ariaLabel={`Delete ${props.item().game.title}`}
                                 onClick={removeDownload}
-                                icon={<Trash2 class="w-5 h-5 text-red-400" />}
-                                class="hover:bg-red-500/10 !border-red-400/30 !hover:border-red-400/80"
+                                icon={<Trash2 class="size-4" />}
+                                class="hover:!text-error"
                             />
                         </div>
                     </div>
                 </div>
             </div>
 
-            <Show when={!!Object.values(fileStore).length}>
-
-                <div
-                    class={`overflow-scroll no-scrollbar transition-all duration-300 ease-in-out ${filesExpanded() ? "max-h-[500px] opacity-100" : "max-h-0 opacity-0"
-                        }`}
-                >
-                    <div class="space-y-3">
-                        <h4 class="text-sm font-medium text-muted/80 flex items-center gap-2 px-4 pt-4">
-                            <Folder class="w-4 h-4" />
-                            Downloading Files
-                        </h4>
-
+            <Show when={filesExpanded()}>
+                <div class="border-t border-text/10">
+                    <h4 class="flex items-center gap-2 px-4 py-3 text-sm font-medium">
+                        <Folder class="size-4" />
+                        Files ({Object.keys(fileStore).length})
+                    </h4>
+                    <div class="max-h-[min(50vh,500px)] overflow-y-auto thin-scrollbar">
                         <DownloadFiles gameFiles={fileStore} />
                     </div>
                 </div>

@@ -1,5 +1,5 @@
-import { createSignal, Show, } from "solid-js";
-import { X, AlertCircle, AlertTriangle, CheckCircle2, Info } from "lucide-solid";
+import { createSignal, Show } from "solid-js";
+import { X, AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-solid";
 import Button from "../../components/UI/Button/Button";
 import { ModalPopupProps } from "../../types/popup";
 import { render } from "solid-js/web";
@@ -25,80 +25,74 @@ export function Modal<T extends unknown[]>(props: ModalPopupProps<T>) {
     const getIcon = () => {
         switch (props.variant) {
             case "warning":
-                return <AlertTriangle class="w-6 h-6 text-yellow-500" />;
+                return <AlertTriangle class="size-4 text-yellow-500" />;
             case "error":
-                return <AlertCircle class="w-6 h-6 text-red-500" />;
+                return <AlertCircle class="size-4 text-red-500" />;
             case "success":
-                return <CheckCircle2 class="w-6 h-6 text-green-500" />;
+                return <CheckCircle2 class="size-4 text-green-500" />;
             default:
-                return <Info class="w-6 h-6 text-accent" />;
+                return null;
         }
     };
 
-    if (!isOpen()) return null;
+    const widths = {
+        xs: "max-w-xs", md: "max-w-md", lg: "max-w-lg", xl: "max-w-xl",
+        "2xl": "max-w-2xl", "3xl": "max-w-3xl", "4xl": "max-w-4xl",
+    };
 
     return (
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-            <div class={`relative bg-popup-background rounded-xl shadow-2xl border border-secondary-20 max-h-[96vh] no-scrollbar overflow-y-auto max-w-${props.maxWidth ? props.maxWidth : "md"} w-fit mx-4 transition-all duration-300 transform`}>
-                {/* Close Button */}
-                <div class="w-full flex justify-end p-2">
-                    <button
-                        onClick={(e) => {
-                            e.preventDefault();
-                            closePopup();
-                        }}
-                    >
-                        <X class="w-5 h-5 text-muted hover:text-primary transition-colors duration-200" />
-                    </button>
-                </div>
-
-                {/* Header */}
-                <div class="px-6 pb-4">
-                    <div class="flex items-start gap-3">
-                        <div class="mt-0.5">{getIcon()}</div>
-                        <div class="text-text">
-                            <h3 class="text-xl font-bold text-text">{props.infoTitle}</h3>
-                            <Show when={props.infoMessage}>
-                                <div class="mt-2 text-muted">
-                                    <p innerHTML={props.infoMessage!} class="text-sm leading-relaxed" />
-                                </div>
-                            </Show>
-                        </div>
+        <Show when={isOpen()}>
+            <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]">
+                <section
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={props.infoTitle}
+                    class={`flex max-h-full min-w-0 w-full flex-col overflow-hidden border border-text/10
+                        bg-popup-background text-text shadow-[0_10px_32px_#0004]
+                        [--inset:clamp(12px,4vw,16px)] rounded-xl
+                        ${widths[props.maxWidth ?? "md"]}`}
+                >
+                    <header class="flex items-start shrink-0 gap-2.5 px-(--inset) pt-(--inset) pb-3">
+                        <div class="mt-2 shrink-0 empty:hidden" aria-hidden="true">{getIcon()}</div>
+                        <h3 class="min-w-0 flex-1 py-1 text-lg font-medium leading-6 wrap-anywhere">{props.infoTitle}</h3>
+                        <button
+                            type="button"
+                            aria-label="Close dialog"
+                            class="grid size-8 shrink-0 cursor-pointer place-items-center rounded-control text-muted transition-colors hover:bg-text/10 hover:text-text focus-visible:outline-2 focus-visible:outline-accent"
+                            onClick={() => closePopup()}
+                        >
+                            <X size={16} />
+                        </button>
+                    </header>
+                    <div class="min-h-0 grid grid-cols-1 auto-rows-max gap-4 overflow-y-auto thin-scrollbar overscroll-contain px-(--inset) py-1 [overflow-wrap:anywhere]">
+                        <Show when={props.infoMessage}>
+                            <p innerHTML={props.infoMessage!} class="text-sm leading-6 text-text/80" />
+                        </Show>
+                        <div class="text-sm leading-6 empty:hidden">{props.children}</div>
+                        <Show when={props.infoFooter}>
+                            <p class="text-xs leading-5 text-muted wrap-anywhere">{props.infoFooter}</p>
+                        </Show>
                     </div>
-                </div>
-
-                {/* Content */}
-                {props.children && (
-                    <div class="px-6 py-4 border-t border-secondary-20 text-text">{props.children}</div>
-                )}
-
-                {/* Footer Message */}
-                <div class="px-6 py-3 bg-background-30 text-xs text-muted">
-                    {props.infoFooter ||
-                        "If you experience issues, restart the app or contact support."}
-                </div>
-
-                {/* Action Buttons */}
-                <div class="flex justify-end gap-3 px-6 py-4 bg-popup">
-                    <Button
-                        id="popup-cancel-button"
-                        onClick={() => {
-                            props.cancelAction?.();
-                            closePopup();
-                        }}
-                        label={props.cancelLabel || "Cancel"}
-                        variant="glass"
-                        class="hover:bg-secondary-20"
-                    />
-                    <Button
-                        id="popup-confirm-button"
-                        onClick={handleConfirm}
-                        label={props.confirmLabel || "Confirm"}
-                        disabled={props.disabledConfirm ? props.disabledConfirm() : false}
-                    />
-                </div>
+                    <footer class="flex shrink-0 flex-wrap justify-end gap-2.5 px-(--inset) pb-(--inset) pt-5">
+                        <Button
+                            id="popup-cancel-button"
+                            onClick={() => {
+                                props.cancelAction?.();
+                                closePopup();
+                            }}
+                            label={props.cancelLabel || "Cancel"}
+                            variant="quiet"
+                        />
+                        <Button
+                            id="popup-confirm-button"
+                            onClick={handleConfirm}
+                            label={props.confirmLabel || "Confirm"}
+                            disabled={props.disabledConfirm?.()}
+                        />
+                    </footer>
+                </section>
             </div>
-        </div>
+        </Show>
     );
 }
 

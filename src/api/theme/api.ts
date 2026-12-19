@@ -78,6 +78,11 @@ export class ThemeManagerApi {
 
         styleEl.textContent = themeContent;
         document.documentElement.setAttribute("data-theme", themeKey);
+
+        // The splash window starts before custom theme files can be read.
+        const style = getComputedStyle(document.documentElement);
+        const colors = Object.fromEntries(this.requiredVars.map(name => [name, style.getPropertyValue(name).trim()]));
+        localStorage.setItem("customSplashPalette", JSON.stringify({ colors, theme: themeKey }));
       }
 
       localStorage.setItem("theme", themeKey);

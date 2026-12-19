@@ -1,4 +1,4 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal } from "solid-js";
 import PathInput from "../../components/UI/PathInput/PathInput";
 import { PopupPathInputProps } from "../../types/popup";
 import { Modal } from "../Modal/Modal";
@@ -30,19 +30,11 @@ export default function createPathInputPopup(props: PopupPathInputProps<[string]
 
             return (
                 <Modal {...props} onConfirm={handleConfirm} onClose={destroy}>
-                    <div class="space-y-6">
-                        <Show when={props.infoMessage}>
-                            {props.infoMessage && (
-                                <p class="text-sm text-muted" innerHTML={props.infoMessage}></p>
-                            )}
-
-                            <PathInput
-                                onPathChange={(path) => setTextInputValue(path)}
-                                value={textInputValue()}
-                                {...props}
-                            />
-                        </Show>
-                    </div>
+                    <PathInput
+                        onPathChange={(path) => setTextInputValue(path)}
+                        value={textInputValue()}
+                        {...props}
+                    />
                 </Modal>
             );
         },

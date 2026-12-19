@@ -100,7 +100,7 @@ export const SidebarSection = (props: SidebarSectionProps) => {
                             icon={<Magnet class="w-4 h-4" />}
                             label="Torrent Download"
                             onClick={() => handleDownloadPopup("bittorrent")}
-                            class="w-full py-3 justify-center text-sm font-semibold uppercase tracking-wide border border-secondary-20 bg-secondary-20/50 hover:bg-secondary-20 hover:text-text transition-all"
+                            class="w-full"
                             variant="bordered"
                         />
 
@@ -115,7 +115,7 @@ export const SidebarSection = (props: SidebarSectionProps) => {
                                 icon={<Globe class="w-4 h-4" />}
                                 label="Direct Download"
                                 onClick={() => handleDownloadPopup("direct_download")}
-                                class="w-full py-3 justify-center text-sm font-semibold uppercase tracking-wide border border-secondary-20 bg-secondary-20/50 hover:bg-secondary-20 hover:text-text transition-all"
+                                class="w-full"
                                 variant="bordered"
                             />
                         </div>

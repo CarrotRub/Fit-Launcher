@@ -100,7 +100,7 @@ function SettingsSidebar(): JSX.Element {
   }
 
   return (
-    <div class="bg-popup-background border-r border-secondary-20 h-full w-fit flex flex-col overflow-y-auto">
+    <div class="bg-popup-background border-r border-secondary-20 h-full w-fit flex flex-col overflow-y-auto thin-scrollbar">
       <div class="p-4 border-b border-secondary-20">
         <h1 class="text-2xl font-bold text-text">Settings</h1>
         <p class="text-sm text-muted mt-1">Configure your application preferences</p>

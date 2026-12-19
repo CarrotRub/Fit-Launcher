@@ -32,9 +32,9 @@ async aria2GlobalStat() : Promise<Result<GlobalStat, Aria2Error>> {
 async availableGameExecutables(paths: string[]) : Promise<string[]> {
     return await TAURI_INVOKE("available_game_executables", { paths });
 },
-async cachedDownloadImage(imageUrl: string) : Promise<Result<string, CacheError>> {
+async cachedDownloadImage(imageUrl: string, cacheOnly: boolean | null) : Promise<Result<string, CacheError>> {
     try {
-    return { data: await TAURI_INVOKE("cached_download_image", { imageUrl }), status: "ok" };
+    return { data: await TAURI_INVOKE("cached_download_image", { cacheOnly, imageUrl }), status: "ok" };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { error: e  as any, status: "error" };
@@ -591,7 +591,7 @@ async openLogsDirectory() : Promise<Result<null, string>> {
     else return { error: e  as any, status: "error" };
 }
 },
-async querySearchIndex(query: string) : Promise<Result<SearchIndexEntry[], ScrapingError>> {
+async querySearchIndex(query: string) : Promise<Result<SearchResult[], ScrapingError>> {
     try {
     return { data: await TAURI_INVOKE("query_search_index", { query }), status: "ok" };
 } catch (e) {
@@ -669,6 +669,14 @@ async resetGamehubSettings() : Promise<Result<null, SettingsConfigurationError>>
 async resetInstallationSettings() : Promise<Result<null, SettingsConfigurationError>> {
     try {
     return { data: await TAURI_INVOKE("reset_installation_settings"), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async searchCoverUrls(slugs: string[]) : Promise<Result<([string, string])[], ScrapingError>> {
+    try {
+    return { data: await TAURI_INVOKE("search_cover_urls", { slugs }), status: "ok" };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { error: e  as any, status: "error" };
@@ -886,7 +894,7 @@ export type LegacyDownloadedGame = { torrentExternInfo: TorrentExternInfo; torre
 export type QueueStatus = { queue: string[]; active: string | null }
 export type Rating = { id: number; val: number; user_val: number }
 export type ScrapingError = { type: "articleNotFound"; data: string } | { type: "reqwestError"; data: string } | { type: "selectorError"; data: string } | { type: "jsonError"; data: string } | { type: "generalError"; data: string } | { type: "emptySearchCatalog"; data: string } | { type: "httpStatusCodeError"; data: string } | { type: "ddsGuardError"; data: string } | { type: "timeoutError"; data: string } | { type: "ioerror"; data: string } | { type: "windowError"; data: string } | { type: "cookieError"; data: string } | { type: "urlParseError"; data: string } | { type: "regexError"; data: string } | { type: "semaphoreError"; data: string } | { type: "urlEncoder"; data: string }
-export type SearchIndexEntry = { slug: string; title: string; href: string }
+export type SearchResult = { slug: string; title: string; href: string; img: string | null }
 export type SettingsConfigurationError = { message: string }
 export type TorrentApiError = { ApiConfigError: string } | "ConfigRetrievalError" | "AdminModeError" | { Aria2StartupError: string } | { ConfigurationError: string } | { InitError: string } | { IOError: string } | "LibrqbitError" | "MetadataError" | "TorrentNotFound" | "InvalidMagnet" | "UnexpectedTorrentState" | "ConfigChangeDuringDownload"
 export type TorrentExternInfo = { title: string; img: string; desc: string; magnetlink: string; href: string; tag: string }

@@ -21,7 +21,7 @@ export default function TextInput(props: TextInputProps) {
           onBlur={() => setIsFocused(false)}
           class={`
                       flex-1 py-2.5 px-4 bg-transparent
-                      text-text placeholder:text-muted/60
+                      text-text placeholder:text-text/55
                       focus:outline-none
                     `}
         />

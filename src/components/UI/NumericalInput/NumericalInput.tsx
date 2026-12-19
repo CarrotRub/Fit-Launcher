@@ -86,7 +86,7 @@ export default function NumericalInput(props: NumericalInputProps) {
                     onBlur={handleBlur}
                     class={`
                       flex-1 py-2.5 pr-2 pl-4 bg-transparent
-                      text-text placeholder:text-muted/60
+                      text-text placeholder:text-text/55
                       focus:outline-none appearance-none
                       [&::-webkit-inner-spin-button]:appearance-none
                       [&::-webkit-outer-spin-button]:appearance-none

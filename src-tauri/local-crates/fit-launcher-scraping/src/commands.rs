@@ -8,7 +8,7 @@ use std::time::Instant;
 use tauri::AppHandle;
 use tracing::info;
 
-use crate::db::{self, SearchIndexEntry};
+use crate::db::{self, SearchResult};
 use crate::discovery::try_high_res_img;
 use crate::errors::ScrapingError;
 use crate::parser::parse_game_from_article;
@@ -176,7 +176,7 @@ pub fn get_search_index_path_cmd(app: AppHandle) -> String {
 pub async fn query_search_index(
     app: AppHandle,
     query: String,
-) -> Result<Vec<SearchIndexEntry>, ScrapingError> {
+) -> Result<Vec<SearchResult>, ScrapingError> {
     let db_path = db::get_db_path(&app);
 
     if !db_path.exists() {
@@ -192,4 +192,110 @@ pub async fn query_search_index(
     })
     .await
     .map_err(|e| ScrapingError::IOError(e.to_string()))?
+}
+
+#[derive(serde::Deserialize)]
+struct CoverPost {
+    slug: String,
+    content: CoverContent,
+}
+
+#[derive(serde::Deserialize)]
+struct CoverContent {
+    rendered: String,
+}
+
+fn cover_urls(posts: Vec<CoverPost>, requested: &[String]) -> Vec<(String, String)> {
+    let images = scraper::Selector::parse("img[src]").unwrap();
+    posts
+        .into_iter()
+        .filter_map(|post| {
+            if !requested.contains(&post.slug) {
+                return None;
+            }
+            let doc = scraper::Html::parse_fragment(&post.content.rendered);
+            let src = doc.select(&images).find_map(|img| {
+                let src = img.value().attr("src")?;
+                let src = src
+                    .strip_prefix("https://i0.wp.com/")
+                    .map(|path| format!("https://{}", path.split('?').next().unwrap_or_default()))
+                    .unwrap_or_else(|| src.to_owned());
+                let url = reqwest::Url::parse(&src).ok()?;
+                let host = url.host_str()?;
+                ((host.ends_with(".imageban.ru") && url.path().starts_with("/out/"))
+                    || ((host.ends_with(".fastpic.ru") || host.ends_with(".fastpic.org"))
+                        && url.path().starts_with("/big/")))
+                .then_some(src)
+            })?;
+            Some((post.slug, src))
+        })
+        .collect()
+}
+
+// Resolve missing cover metadata in one request. The client fetches only thumbnails.
+#[tauri::command]
+#[specta]
+pub async fn search_cover_urls(
+    app: AppHandle,
+    slugs: Vec<String>,
+) -> Result<Vec<(String, String)>, ScrapingError> {
+    use fit_launcher_config::client::dns::CUSTOM_DNS_CLIENT;
+    if slugs.is_empty()
+        || slugs.len() > 10
+        || slugs
+            .iter()
+            .any(|s| s.is_empty() || s.len() > 200 || s.contains(','))
+    {
+        return Err(ScrapingError::GeneralError("Invalid cover batch".into()));
+    }
+    let client = CUSTOM_DNS_CLIENT.read().await.clone();
+    let posts = client
+        .get("https://fitgirl-repacks.site/wp-json/wp/v2/posts")
+        .query(&[
+            ("slug", slugs.join(",").as_str()),
+            ("_fields", "slug,content.rendered"),
+        ])
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await?
+        .error_for_status()?
+        .json::<Vec<CoverPost>>()
+        .await?;
+    let path = db::get_db_path(&app);
+    tokio::task::spawn_blocking(move || {
+        let covers = cover_urls(posts, &slugs);
+        if let Ok(conn) = db::open_connection_at(&path) {
+            for (slug, src) in &covers {
+                if let Err(err) = conn.execute(
+                    "UPDATE games SET img = ?1 WHERE href = ?2 AND (img IS NULL OR img = '')",
+                    rusqlite::params![src, format!("https://fitgirl-repacks.site/{slug}/")],
+                ) {
+                    tracing::warn!("Could not cache search cover metadata: {err}");
+                }
+            }
+        }
+        covers
+    })
+    .await
+    .map_err(|err| ScrapingError::IOError(err.to_string()))
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::*;
+
+    #[test]
+    fn resolves_only_requested_covers() {
+        let posts = ["first", "other"].map(|slug| CoverPost {
+            slug: slug.into(),
+            content: CoverContent { rendered: "<img src='https://i0.wp.com/i2.imageban.ru/out/2022/11/23/cover.jpg?resize=150%2C200'>".into() },
+        });
+        assert_eq!(
+            cover_urls(posts.into(), &["first".into()]),
+            vec![(
+                "first".into(),
+                "https://i2.imageban.ru/out/2022/11/23/cover.jpg".into()
+            )]
+        );
+    }
 }

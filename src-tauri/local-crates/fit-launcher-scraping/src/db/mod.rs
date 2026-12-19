@@ -18,7 +18,9 @@ pub use games::{
     get_pastebin_by_magnet_hash, insert_sitemap_stub, is_game_cache_valid, set_category_games,
     upsert_game,
 };
-pub use search::{SearchIndexEntry, get_all_games_for_search, query_fts, replace_fts_entries};
+pub use search::{
+    SearchIndexEntry, SearchResult, get_all_games_for_search, query_fts, replace_fts_entries,
+};
 
 pub fn get_db_path(app: &AppHandle) -> PathBuf {
     app.path()

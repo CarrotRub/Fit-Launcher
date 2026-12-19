@@ -74,7 +74,12 @@ pub async fn set_capacity(
 pub async fn cached_download_image(
     manager: tauri::State<'_, Arc<CacheManager>>,
     image_url: String,
+    cache_only: Option<bool>,
 ) -> Result<String, CacheError> {
+    if cache_only.unwrap_or(false) {
+        return data_uri_from_cache(&manager, image_url).await;
+    }
+
     let entry =
         URL_DOWNLOAD_CACHING.get_or_insert_with(image_url.clone(), || Arc::new(Mutex::new(())));
     let lock = entry.value().clone();
@@ -90,13 +95,19 @@ pub async fn cached_download_image(
     let client_guard = CUSTOM_DNS_CLIENT.read().await;
     let client = &*client_guard;
 
-    let try_times = 5;
-
     let req = client.get(&image_url).build().inspect_err(|_e| {
         error!("failed to construct request: {image_url:?}");
     })?;
 
     let host = req.url().host_str().unwrap_or_default();
+    // A missing search preview should never trigger a retry burst.
+    let try_times = if (host.ends_with(".imageban.ru") && req.url().path().starts_with("/thumbs/"))
+        || (host.ends_with(".fastpic.org") && req.url().path().starts_with("/thumb/"))
+    {
+        1
+    } else {
+        5
+    };
     let entry = PER_HOST_SEMAPHORE.get_or_insert_with(host.into(), || Semaphore::const_new(6));
     let download_semaphore = entry.value();
     for try_ in 0..try_times {

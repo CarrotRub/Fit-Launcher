@@ -26,7 +26,7 @@ body {
     padding: 30px;
     max-width: 550px;
     max-height: 80vh;
-    border-radius: 20px;
+    border-radius: var(--corner-surface);
     box-shadow: 0px 10px 30px rgba(0, 0, 0, 0.7);
     text-align: left;
     animation: fadeIn 0.3s ease-in-out;
@@ -50,7 +50,7 @@ body {
 
 .changelog-content::-webkit-scrollbar-thumb {
     background-color: rgba(255, 255, 255, 0.3);
-    border-radius: 10px;
+    border-radius: var(--corner-pill);
 }
 
 /* Heading styles */
@@ -101,7 +101,7 @@ body {
 .label {
     display: inline-block;
     font-weight: bold;
-    border-radius: 4px;
+    border-radius: var(--corner-unit);
     padding: 2px 8px;
     color: white;
     margin-bottom: 7px;
@@ -128,7 +128,7 @@ body {
     background-color: #4a4a4a;
     color: white;
     border: none;
-    border-radius: 4px;
+    border-radius: var(--corner-unit);
     cursor: pointer;
     font-size: 16px;
     transition: background-color 0.3s ease;
@@ -151,7 +151,7 @@ body {
 
 /* Ensure scrollbar respects the rounded corners */
 .changelog-content {
-    border-radius: 20px;
+    border-radius: var(--corner-surface);
     padding-right: 10px;
     box-sizing: border-box;
     overflow-y: auto;

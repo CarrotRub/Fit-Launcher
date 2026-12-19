@@ -26,7 +26,7 @@ export type CheckboxPopupProps<T extends unknown[] = []> = PopupProps<T> & {
 };
 
 export type ModalPopupProps<T extends unknown[] = []> = PopupProps<T> & {
-  children: JSX.Element;
+  children?: JSX.Element;
   variant?: PopupTypeVariant;
   maxWidth?: "4xl" | "3xl" | "2xl" | "xl" | "lg" | "md" | "xs";
   onClose?: (...args: T) => void | Promise<void>;

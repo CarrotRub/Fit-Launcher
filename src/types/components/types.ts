@@ -27,12 +27,13 @@ export interface DropdownProps<T = string> {
 }
 
 export interface ButtonProps {
+  ariaLabel?: string;
   id?: string;
   class?: string;
   onClick: (e: MouseEvent) => any | Promise<any>;
   label?: string | JSX.Element;
   disabled?: boolean;
-  variant?: "glass" | "solid" | "bordered";
+  variant?: "glass" | "solid" | "bordered" | "quiet";
   size?: "sm" | "md" | "lg";
   icon?: JSX.Element;
   notRounded?: boolean;

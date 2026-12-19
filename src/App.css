@@ -16,7 +16,7 @@ body::-webkit-scrollbar {
   --sn-toast-bg-color: var(--color-popup-background);
   --sn-toast-text-color: var(--color-text);
 
-  --sn-toast-border-radius: 10px;
+  --sn-toast-border-radius: var(--corner-panel);
   --sn-toast-box-shadow:
     0 4px 12px rgba(0, 0, 0, 0.45),
     0 0 0 1px rgba(200, 170, 215, 0.12);
@@ -35,7 +35,7 @@ body::-webkit-scrollbar {
   --sn-icon-stroke: var(--color-text);
 
   --sn-dismiss-btn-size: 1.3rem;
-  --sn-dismiss-btn-border-radius: 6px;
+  --sn-dismiss-btn-border-radius: var(--radius-md);
   --sn-dismiss-btn-color: var(--color-muted);
   --sn-dismiss-btn-hover-color: var(--color-text);
 }
@@ -47,13 +47,13 @@ body::-webkit-scrollbar {
 /* Scrollbar customization */
 html::-webkit-scrollbar {
   background-color: rgba(43, 42, 42, 0.2);
-  border-radius: 18px;
+  border-radius: var(--corner-pill);
   display: none;
 }
 
 html::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.3);
-  border-radius: 18px;
+  border-radius: var(--corner-pill);
 }
 
 /* Popup container */
@@ -75,17 +75,17 @@ html::-webkit-scrollbar-thumb {
 /* Scrollbar customization for changelog */
 .popup-container::-webkit-scrollbar {
   width: 8px;
-  border-radius: 10px;
+  border-radius: var(--corner-pill);
 }
 
 .popup-container::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.2);
-  border-radius: 10px;
+  border-radius: var(--corner-pill);
 }
 
 /* Ensure scrollbar respects the rounded corners */
 .popup-container {
-  border-radius: 20px;
+  border-radius: var(--corner-surface);
   padding-right: 10px;
   /* Add space on the right to ensure scrollbar fits well */
   box-sizing: border-box;

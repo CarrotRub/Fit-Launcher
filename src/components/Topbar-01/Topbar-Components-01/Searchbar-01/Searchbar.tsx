@@ -1,19 +1,15 @@
 import { createSignal, createEffect, Show, onMount, For, onCleanup } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import { Search, X, Sparkles, Loader2 } from "lucide-solid";
-import { commands } from "../../../../bindings";
+import { ChevronRight, Search, X, Sparkles, Loader2 } from "lucide-solid";
+import { commands, type SearchResult } from "../../../../bindings";
 import { listen } from "@tauri-apps/api/event";
+
+import { observeSearchCover } from "../../../../services/searchCovers";
 
 interface SearchbarProps {
   isTopBar?: boolean;
   setSearchValue?: (value: string) => void;
   class?: string;
-}
-
-interface SearchIndexEntry {
-  slug: string;
-  title: string;
-  href: string;
 }
 
 export default function Searchbar(props: SearchbarProps) {
@@ -23,7 +19,7 @@ export default function Searchbar(props: SearchbarProps) {
 
   const [clicked, setClicked] = createSignal(false);
   const [searchTerm, setSearchTerm] = createSignal("");
-  const [searchResults, setSearchResults] = createSignal<SearchIndexEntry[]>([]);
+  const [searchResults, setSearchResults] = createSignal<SearchResult[]>([]);
   const [indexLoading, setIndexLoading] = createSignal(false);
   const [indexError, setIndexError] = createSignal<string | null>(null);
   const [showDragonBallSVG, setShowDragonBallSVG] = createSignal(false);
@@ -157,7 +153,7 @@ export default function Searchbar(props: SearchbarProps) {
     }, 150);
   }
 
-  async function handleGoToGamePage(entry: SearchIndexEntry) {
+  async function handleGoToGamePage(entry: SearchResult) {
     if (!clicked()) {
       setClicked(true);
 
@@ -187,17 +183,17 @@ export default function Searchbar(props: SearchbarProps) {
       {/* Search Bar */}
       <div class={`
         relative flex items-center
-        border rounded-full overflow-hidden
+        border rounded-xl overflow-hidden
         transition-all duration-300
         ${isFocused() ?
           'border-accent ring-1 ring-accent/20' :
           'border-secondary-20 hover:border-accent/50'}
       `}>
-        <div class="absolute left-4 text-muted">
+        <div class="pointer-events-none absolute left-3 text-muted">
           <Show when={!indexLoading()} fallback={
-            <Loader2 size={20} class="animate-spin" />
+            <Loader2 size={16} class="animate-spin" />
           }>
-            <Search size={20} class={`
+            <Search size={16} class={`
               transition-all duration-300
               ${isFocused() ? 'text-accent scale-110' : ''}
             `} />
@@ -206,7 +202,8 @@ export default function Searchbar(props: SearchbarProps) {
 
         <input
           type="text"
-          placeholder="Search Game..."
+          placeholder="Search games"
+          aria-label="Search games"
           value={searchTerm()}
           onInput={handleInputChange}
           onFocus={() => setIsFocused(true)}
@@ -243,11 +240,7 @@ export default function Searchbar(props: SearchbarProps) {
               }
             }
           }}
-          class={`
-    w-full py-3 pl-12 pr-10 bg-background
-    text-text placeholder:text-muted/60
-    focus:outline-none
-  `}
+          class="w-full h-[34px] pl-9 pr-9 bg-background text-sm text-text placeholder:text-text/55 focus:outline-none"
         />
 
 
@@ -255,13 +248,14 @@ export default function Searchbar(props: SearchbarProps) {
           <button
             tabIndex={-1}
             onClick={clearSearch}
+            aria-label="Clear search"
             class={`
-              absolute right-3 p-1 rounded-full
+              absolute right-1.5 p-1.5 rounded-md
               text-muted hover:text-accent
               transition-all duration-200
             `}
           >
-            <X size={18} />
+            <X size={16} />
           </button>
         </Show>
 
@@ -283,16 +277,38 @@ export default function Searchbar(props: SearchbarProps) {
       <Show when={searchResults().length > 0 && !indexLoading()}>
         <div class={`
           absolute z-80 mt-2 w-full
-          max-h-60 overflow-y-auto
+          max-h-[min(22rem,60vh)] overflow-y-auto overscroll-contain
           bg-popup-background border border-secondary-20 rounded-xl
-          shadow-lg no-scrollbar
+          shadow-xl thin-scrollbar
           transition-all duration-300
-          ${isFocused() ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'}
+          ${isFocused() ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1 pointer-events-none'}
         `}>
-          <ul class="py-1 divide-y divide-secondary-20/30">
+          <ul class="space-y-0.5 p-1">
             <For each={searchResults()}>
               {(result, index) => {
                 let itemRef: HTMLButtonElement | undefined;
+                const [cover, setCover] = createSignal<string | null>();
+                const [decoded, setDecoded] = createSignal(false);
+                const initials = result.title.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join("").toUpperCase();
+                const title = () => {
+                  const query = searchTerm().trim();
+                  const start = result.title.toLowerCase().indexOf(query.toLowerCase());
+                  if (!query || start < 0) return result.title;
+                  const end = start + query.length;
+                  return (
+                    <>
+                      {result.title.slice(0, start)}
+                      <strong class="font-semibold text-text">{result.title.slice(start, end)}</strong>
+                      {result.title.slice(end)}
+                    </>
+                  );
+                };
+
+                createEffect(() => {
+                  if (itemRef && isFocused() && cover() === undefined) {
+                    onCleanup(observeSearchCover(itemRef, result, setCover));
+                  }
+                });
 
                 createEffect(() => {
                   if (index() === highlightedIndex() && itemRef) {
@@ -304,18 +320,40 @@ export default function Searchbar(props: SearchbarProps) {
                   <li>
                     <button
                       ref={itemRef}
+                      title={result.title}
+                      onMouseDown={event => event.preventDefault()}
                       onClick={() => handleGoToGamePage(result)}
                       class={`
-                        w-full text-left px-4 py-3
-                        text-sm text-text transition-colors duration-200
-                        flex items-center gap-2
+                        group flex w-full items-center gap-3 rounded-lg p-2 text-left
+                        text-sm leading-5 transition-colors duration-150
                         ${index() === highlightedIndex()
-                          ? 'bg-secondary-20/30 text-accent'
-                          : 'hover:bg-secondary-20/20'}
+                          ? 'bg-accent/20 text-text'
+                          : 'text-text/80 hover:bg-text/5 hover:text-text'}
                       `}
                     >
-                      <Search size={14} class="text-muted flex-shrink-0" />
-                      <span class="truncate">{result.title}</span>
+                      <span aria-hidden="true" class="relative grid h-11 w-9 shrink-0 place-items-center overflow-hidden rounded-md bg-accent/15 text-xs font-semibold text-text/80">
+                        <Show when={cover() === null}>{initials}</Show>
+                        <Show when={cover() !== null && !decoded()}>
+                          <span class="absolute inset-0 bg-text/10 motion-safe:animate-pulse" />
+                        </Show>
+                        <Show when={cover()}>
+                          {src => (
+                            <img
+                              class="absolute inset-0 size-full object-cover"
+                              src={src()}
+                              loading="lazy"
+                              alt=""
+                              onLoad={() => setDecoded(true)}
+                              onError={() => setCover(null)}
+                            />
+                          )}
+                        </Show>
+                      </span>
+                      <span class="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{title()}</span>
+                      <ChevronRight
+                        aria-hidden="true"
+                        class={`size-4 shrink-0 transition-colors group-hover:text-text ${index() === highlightedIndex() ? "text-text" : "text-muted"}`}
+                      />
                     </button>
                   </li>
                 );

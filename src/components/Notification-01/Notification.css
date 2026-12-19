@@ -1,7 +1,7 @@
 .notification {
     padding: 16px;
     margin: 16px;
-    border-radius: 8px;
+    border-radius: var(--corner-control);
     display: flex;
     justify-content: space-between;
     align-items: center;

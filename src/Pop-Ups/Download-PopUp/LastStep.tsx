@@ -4,6 +4,7 @@ import { createSignal, For, onMount, Show, Component } from "solid-js";
 import { render } from "solid-js/web";
 import { FileInfo, DebridProvider, DebridFile, DebridProviderInfo, ExclusionAction, commands } from "../../bindings";
 import { Modal } from "../Modal/Modal";
+import Button from "../../components/UI/Button/Button";
 import { DownloadPopupProps } from "../../types/popup";
 import { DownloadSettingsApi } from "../../api/settings/api";
 import Checkbox from "../../components/UI/Checkbox/Checkbox";
@@ -68,8 +69,8 @@ const CachingProgress: Component<CachingProgressProps> = (props) => (
                 </div>
             </div>
             <div class="flex gap-3 mt-2">
-                <button onClick={props.onRefresh} class="px-4 py-2 text-sm bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors">Refresh Status</button>
-                <button onClick={props.onCancel} class="px-4 py-2 text-sm bg-background-20 text-text rounded-lg hover:bg-background-10 transition-colors border border-secondary-20">Cancel</button>
+                <Button onClick={props.onRefresh} label="Refresh Status" />
+                <Button onClick={props.onCancel} label="Cancel" variant="glass" />
             </div>
             <p class="text-xs text-muted text-center mt-2">💡 Caching helps other users download faster in the future</p>
         </div>

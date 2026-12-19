@@ -1,63 +1,29 @@
 import { createRoot } from "solid-js";
-import { createStore, reconcile } from "solid-js/store";
+import { createStore } from "solid-js/store";
 import { DM } from "../api/manager/api";
 import type { Job } from "../bindings";
 
 export const createDownloadsStore = () => {
-  const jobsMap = new Map<string, Job>();
+  const [state, setState] = createStore<{ jobs: Job[] }>({ jobs: DM.getAll() });
 
-  const [state, setState] = createStore<{ jobs: Job[] }>({ jobs: [] });
-
-  const syncState = (updatedJobs: Job[]) => {
-    let changed = false;
-    for (const job of updatedJobs) {
-      const existing = jobsMap.get(job.id);
-      if (existing) {
-        const reconciled = reconcile(job)(existing);
-        if (reconciled !== existing) {
-          jobsMap.set(job.id, reconciled);
-          changed = true;
-        }
-      } else {
-        jobsMap.set(job.id, job);
-        changed = true;
-      }
-    }
-    if (changed) {
-      setState("jobs", Array.from(jobsMap.values()));
-    }
+  // Preserve the row identity while notifying subscribers of each new status.
+  const updateJob = (job: Job) => {
+    const index = state.jobs.findIndex(existing => existing.id === job.id);
+    setState("jobs", index < 0 ? state.jobs.length : index, job);
   };
 
-  const unsubscribes: (() => void)[] = [];
-
-  unsubscribes.push(
-    DM.onUpdated((job) => {
-      syncState([job]);
-    })
-  );
-
-  unsubscribes.push(
-    DM.onCompleted((job) => {
-      syncState([job]);
-    })
-  );
-
-  unsubscribes.push(
-    DM.onRemoved((id) => {
-      if (jobsMap.delete(id)) {
-        setState("jobs", Array.from(jobsMap.values()));
-      }
-    })
-  );
-
-  syncState(DM.getAll());
+  const unsubscribes = [
+    DM.onUpdated(updateJob),
+    DM.onCompleted(updateJob),
+    DM.onRemoved(id => setState("jobs", jobs => jobs.filter(job => job.id !== id))),
+  ];
 
   return {
     dispose: () => {
       unsubscribes.forEach((fn) => fn());
-      jobsMap.clear();
+      setState("jobs", []);
     },
-    getJob: (id: string) => jobsMap.get(id),
+    getJob: (id: string) => state.jobs.find(job => job.id === id),
     jobs: () => state.jobs,
   };
 };
