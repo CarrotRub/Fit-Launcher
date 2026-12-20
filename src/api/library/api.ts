@@ -1,3 +1,4 @@
+import { prepareArtwork } from "./artwork";
 import {
   commands,
   DownloadedGame,
@@ -31,7 +32,9 @@ export class LibraryApi {
     collectionName: string,
     gameData: Game
   ): Promise<Result<null, string>> {
-    return await commands.addGameToCollection(collectionName, gameData);
+    const result = await commands.addGameToCollection(collectionName, gameData);
+    if (result.status === "ok") void prepareArtwork(gameData);
+    return result;
   }
 
   async createCollection(
@@ -41,8 +44,10 @@ export class LibraryApi {
     return await commands.createCollection(collectionName, gamesList);
   }
 
-  async addDownloadedGame(game: DownloadedGame): Promise<Result<null, string>> {
-    return await commands.addDownloadedGame(game);
+  async addDownloadedGame(game: DownloadedGame, source?: Game): Promise<Result<null, string>> {
+    const result = await commands.addDownloadedGame(game);
+    if (result.status === "ok") void prepareArtwork(source ?? game);
+    return result;
   }
 
   async removeDownloadedGame(gameTitle: string): Promise<Result<null, string>> {

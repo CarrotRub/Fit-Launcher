@@ -1,6 +1,9 @@
+import Button from "../../../components/UI/Button/Button";
 import { For, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { X } from "lucide-solid";
+import { ArtworkButton } from "../Artwork";
+import { artwork } from "../../../api/library/artwork";
 import { showError } from "../../../helpers/error";
 import { commands, Game } from "../../../bindings";
 import { CollectionListProps } from "../../../types/library/type";
@@ -13,6 +16,8 @@ export default function CollectionList(props: CollectionListProps) {
 
   async function openGame(game: Game) {
     try {
+      const installed = props.installedGame(game);
+      if (installed) return props.onOpenInstalled(installed);
       const id = await commands.hashUrl(game.href);
       navigate(`/game/${id}`, {
         state: { gameHref: game.href, gameTitle: game.title, filePath: "" },
@@ -43,24 +48,16 @@ export default function CollectionList(props: CollectionListProps) {
         <For each={props.collectionGamesList()}>
           {(game) => (
             <li class="flex min-w-0 items-center gap-3 px-3 py-2">
-              <button
-                type="button"
-                class="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1 text-left hover:bg-secondary-20/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                title={game.title}
+              <Button variant="quiet" class="min-w-0 flex-1 justify-start! text-left" title={game.title}
+                disabled={game.href.startsWith("local://") && !props.installedGame(game)}
                 onClick={() => openGame(game)}
-              >
-                <img src={game.img} alt="" loading="lazy" class="size-10 shrink-0 rounded object-cover" />
-                <span class="truncate text-sm font-medium">{game.title}</span>
-              </button>
-              <button
-                type="button"
-                aria-label={`Remove ${game.title} from this collection`}
-                title="Remove from collection"
-                onClick={() => removeGame(game)}
-                class="grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-secondary-20 hover:text-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-              >
-                <X class="size-4" aria-hidden="true" />
-              </button>
+                icon={<Show when={artwork(game, "icon") || artwork(game, "grid")}>
+                  {src => <img src={src()} alt="" loading="lazy" class="size-10 rounded object-cover" />}
+                </Show>}
+                label={<span class="block truncate">{game.title}</span>} />
+              <ArtworkButton game={game} />
+              <Button size="sm" variant="quiet" ariaLabel={`Remove ${game.title} from this collection`}
+                title="Remove from collection" icon={<X class="size-4" />} onClick={() => removeGame(game)} />
             </li>
           )}
         </For>

@@ -29,8 +29,32 @@ async aria2GlobalStat() : Promise<Result<GlobalStat, Aria2Error>> {
     else return { error: e  as any, status: "error" };
 }
 },
+async artworkChoices(game: number, slot: ArtworkSlot) : Promise<Result<ArtworkChoice[], string>> {
+    try {
+    return { data: await TAURI_INVOKE("artwork_choices", { game, slot }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async artworkSearch(query: string) : Promise<Result<ArtworkGame[], string>> {
+    try {
+    return { data: await TAURI_INVOKE("artwork_search", { query }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 async availableGameExecutables(paths: string[]) : Promise<string[]> {
     return await TAURI_INVOKE("available_game_executables", { paths });
+},
+async cacheArtwork(id: string, cover: string, screenshot: string, offline: boolean) : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("cache_artwork", { cover, id, offline, screenshot }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
 },
 async cachedDownloadImage(imageUrl: string, cacheOnly: boolean | null) : Promise<Result<string, CacheError>> {
     try {
@@ -356,6 +380,14 @@ async dmSaveNow() : Promise<Result<null, string>> {
 async executableInfoDiscovery(pathToExe: string, pathToFolder: string) : Promise<ExecutableInfo | null> {
     return await TAURI_INVOKE("executable_info_discovery", { pathToExe, pathToFolder });
 },
+async exportArtwork(id: string, title: string) : Promise<Result<string, string>> {
+    try {
+    return { data: await TAURI_INVOKE("export_artwork", { id, title }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 async extractFuckingfastDdl(fuckingfastLinks: string[]) : Promise<DirectLink[]> {
     return await TAURI_INVOKE("extract_fuckingfast_ddl", { fuckingfastLinks });
 },
@@ -564,6 +596,14 @@ async importCookiesFile(jsonPath: string) : Promise<Result<null, string>> {
 async isControllerRunning() : Promise<boolean> {
     return await TAURI_INVOKE("is_controller_running");
 },
+async libraryArtwork(id: string) : Promise<Result<Partial<{ [key in string]: string }>, string>> {
+    try {
+    return { data: await TAURI_INVOKE("library_artwork", { id }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 async listTorrentFiles(magnet: string) : Promise<Result<FileInfo[], TorrentApiError>> {
     try {
     return { data: await TAURI_INVOKE("list_torrent_files", { magnet }), status: "ok" };
@@ -682,6 +722,14 @@ async searchCoverUrls(slugs: string[]) : Promise<Result<([string, string])[], Sc
     else return { error: e  as any, status: "error" };
 }
 },
+async setArtwork(id: string, slot: ArtworkSlot, url: string | null, bytes: number[] | null) : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("set_artwork", { bytes, id, slot, url }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 /**
  * Set capacity, flush cache for shrink,
  * and modify config (in-memory and on disk)
@@ -694,6 +742,9 @@ async setCapacity(newCapacity: number) : Promise<Result<null, CacheError>> {
     else return { error: e  as any, status: "error" };
 }
 },
+async startedOffline() : Promise<boolean> {
+    return await TAURI_INVOKE("started_offline");
+},
 /**
  * Start an executable using tauri::command
  * 
@@ -703,6 +754,38 @@ async setCapacity(newCapacity: number) : Promise<Result<null, CacheError>> {
 async startExecutable(path: string) : Promise<Result<null, string>> {
     try {
     return { data: await TAURI_INVOKE("start_executable", { path }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async steamgridConfigured() : Promise<Result<boolean, string>> {
+    try {
+    return { data: await TAURI_INVOKE("steamgrid_configured"), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async steamgridRemoveKey() : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("steamgrid_remove_key"), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async steamgridSaveKey(apiKey: string) : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("steamgrid_save_key", { apiKey }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async steamgridTestKey(apiKey: string | null) : Promise<Result<null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("steamgrid_test_key", { apiKey }), status: "ok" };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { error: e  as any, status: "error" };
@@ -739,6 +822,9 @@ export type AnswerComment = { id: number; text_template: string | null; data_cre
 export type Aria2ConnState = "idle" | "connected" | "reconnecting" | "disconnected"
 export type Aria2Error = "NotConfigured" | { InitializationFailed: string } | { RPCError: string } | { Timeout: string } | "StaleConnection"
 export type Aria2StatusEvent = { state: Aria2ConnState; message: string | null }
+export type ArtworkChoice = { url: string; thumb: string; width: number; height: number }
+export type ArtworkGame = { id: number; name: string }
+export type ArtworkSlot = "grid" | "hero" | "logo" | "icon"
 export type Attach = { type: string; data?: AttachType[] }
 export type AttachType = { src: string | null; src_o: string | null; width: number | null; video: string | null; webp: string | null; height: number | null; title: string | null; type: string | null; description: string | null }
 /**

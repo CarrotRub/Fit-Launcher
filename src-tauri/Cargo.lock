@@ -1612,6 +1612,7 @@ dependencies = [
  "color-thief",
  "directories",
  "fit-launcher-aria2",
+ "fit-launcher-artwork",
  "fit-launcher-cache",
  "fit-launcher-config",
  "fit-launcher-ddl",
@@ -1670,6 +1671,24 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "winreg 0.55.0",
+]
+
+[[package]]
+name = "fit-launcher-artwork"
+version = "0.1.0"
+dependencies = [
+ "fit-launcher-cache",
+ "fit-launcher-integrations",
+ "fit-launcher-scraping",
+ "image",
+ "reqwest 0.12.26",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "specta",
+ "tauri",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]

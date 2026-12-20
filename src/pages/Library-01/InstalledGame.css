@@ -1,0 +1,40 @@
+.installed-game {
+  --art: #789ccf;
+  --color-text: white;
+  --color-accent: var(--tint);
+  --ink: color-mix(in srgb, var(--art) 10%, #06080d);
+  --tint: color-mix(in srgb, var(--art) 72%, white);
+  --edge: color-mix(in srgb, var(--tint) 18%, transparent);
+  --gutter: clamp(24px, 4vw, 80px);
+  background: radial-gradient(ellipse at 12% 54%, color-mix(in srgb, var(--art) 16%, transparent), transparent 60%), var(--ink);
+  scrollbar-color: var(--edge) transparent;
+}
+
+.game-backdrop {
+  background: linear-gradient(125deg, var(--ink), color-mix(in srgb, var(--art) 48%, var(--ink)));
+  mask-image: linear-gradient(to bottom, black 62%, #000e 75%, #0009 86%, #0002 96%, transparent);
+}
+
+.installed-game .dark-logo {
+  filter: brightness(1.8) drop-shadow(0 0 1px var(--tint));
+}
+
+.game-backdrop::before,
+.game-backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.game-backdrop::before {
+  background:
+    linear-gradient(72deg, color-mix(in srgb, var(--ink) 78%, transparent), transparent 62%),
+    linear-gradient(#0005, transparent 26%, transparent 42%, #0003 62%, #0009 86%);
+}
+
+.game-backdrop::after {
+  top: 45%;
+  backdrop-filter: blur(18px);
+  mask-image: linear-gradient(transparent, #0002 20%, #0009 48%, black 70%);
+}

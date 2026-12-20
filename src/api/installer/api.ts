@@ -135,11 +135,11 @@ class InstallerService {
             }
           }
 
-          const saved = await lib_api.addDownloadedGame(dwlnd_game);
+          const saved = await lib_api.addDownloadedGame(dwlnd_game, job.game);
           if (saved.status === "error") {
             await message(`The game installed, but could not be saved to the Library: ${saved.error}`, {
-              title: "Fit Launcher",
               kind: "warning",
+              title: "Fit Launcher",
             });
           }
 

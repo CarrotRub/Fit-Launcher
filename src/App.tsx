@@ -26,17 +26,18 @@ const themeManager = new ThemeManagerApi();
 export const pageAbortController = new AbortController();
 
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function App(props: { children: number | boolean | Node | JSX.ArrayElement | (string & {}) | null | undefined; }) {
+ 
+function App(props: { offline: boolean; children?: number | boolean | Node | JSX.ArrayElement | (string & {}) | null | undefined; }) {
   let cleanupInterval: number | undefined;
   const history = createMemoryHistory();
+  if (props.offline) history.set({ value: "/library", replace: true, scroll: false });
 
   onMount(async () => {
     initRouteObserver(history);
 
     installerService.start();
 
-    await handleChangelog();
+    if (!props.offline) await handleChangelog();
 
     try {
       await themeManager.applyStoredTheme();
@@ -64,7 +65,7 @@ function App(props: { children: number | boolean | Node | JSX.ArrayElement | (st
       console.error('Failed to load background state:', err);
     }
 
-    await handleCheckUpdate();
+    if (!props.offline) await handleCheckUpdate();
 
     // feat: fixed by the webview captcha
     // listen("ddos-guard-blocked", () => {

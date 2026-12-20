@@ -1,5 +1,9 @@
+import RangeSlider from "../../components/UI/RangeSlider/RangeSlider";
+import { useSearchParams } from "@solidjs/router";
+import InstalledGame from "./InstalledGame";
 import { createSignal, onMount, For, Show } from "solid-js";
 import { showError } from "../../helpers/error";
+import { artworkId, prepareArtwork } from "../../api/library/artwork";
 import CollectionList from './CollectionList/CollectionList';
 import GameDownloadedItem, { LayoutType } from "./GameDownloadedItem/GameDownloadedItem";
 import { Plus, LibraryBig, FolderPlus, List, LayoutGrid, Trash2 } from "lucide-solid";
@@ -23,6 +27,20 @@ function collectionLabel(key: string) {
 
   return key.split("_").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 }
+const orderKey = "library-game-order";
+
+function restoreOrder(games: DownloadedGame[]) {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(orderKey) ?? "[]");
+    if (!Array.isArray(saved) || !saved.length) return games;
+    const ranks = new Map(saved.map((id, index) => [id, index]));
+    const rank = (game: DownloadedGame) => ranks.get(artworkId(game)) ?? saved.length;
+    return [...games].sort((a, b) => rank(a) - rank(b));
+  } catch {
+    return games;
+  }
+}
+
 const tileSizeKey = "library-tile-size";
 const minTileSize = 140;
 const maxTileSize = 280;
@@ -38,6 +56,12 @@ function readTileSize() {
 function Library() {
   const [collectionList, setCollectionList] = createSignal<Record<string, Game[]>>({});
   const [downloadedGamesList, setDownloadedGamesList] = createSignal<DownloadedGame[]>([]);
+  const [params, setParams] = useSearchParams<{ game?: string }>();
+  const selectedGame = () => downloadedGamesList().find(game => artworkId(game) === params.game);
+  const openGame = (game: DownloadedGame) => setParams({ game: artworkId(game) });
+  const updateGame = (updated: DownloadedGame) => {
+    setDownloadedGamesList(games => games.map(game => game.title === updated.title ? updated : game));
+  };
   const [isLoading, setIsLoading] = createSignal(true);
   const [loadFailed, setLoadFailed] = createSignal(false);
   const isDownloadedView = () => selectedCollection() === downloadedCollection;
@@ -48,6 +72,19 @@ function Library() {
   );
 
   const [tileSize, setTileSize] = createSignal(readTileSize());
+
+  function moveGame(from: number, to: number) {
+    const games = [...downloadedGamesList()];
+    if (from === to || !games[from] || !games[to]) return;
+    const [game] = games.splice(from, 1);
+    games.splice(to, 0, game);
+    setDownloadedGamesList(games);
+    try {
+      localStorage.setItem(orderKey, JSON.stringify(games.map(artworkId)));
+    } catch (error) {
+      void showError(error, "Could not save library order");
+    }
+  }
 
   function showCollection(key: string) {
     if (selectedCollection() === key) return;
@@ -66,12 +103,13 @@ function Library() {
 
   onMount(async () => {
     try {
-      const [collections, downloadedGames, gamesToDownload] = await Promise.all([
+      const [collections, downloads, gamesToDownload] = await Promise.all([
         libraryAPI.getCollectionsList(),
         libraryAPI.getDownloadedGames(),
         libraryAPI.getGamesToDownload(),
       ]);
 
+      const downloadedGames = restoreOrder(downloads);
       const normalizedCollections: Record<string, Game[]> = {};
 
       for (const col of collections) {
@@ -84,6 +122,7 @@ function Library() {
       normalizedCollections["games_to_download"] = gamesToDownload;
       normalizedCollections["downloaded_games"] = downloadedAsGames;
 
+      for (const games of Object.values(normalizedCollections)) games.forEach(prepareArtwork);
       setCollectionList(normalizedCollections);
       setDownloadedGamesList(downloadedGames);
       if (!Object.hasOwn(normalizedCollections, selectedCollection())) selectCollection(downloadedCollection);
@@ -130,28 +169,14 @@ function Library() {
     })
   }
 
-  async function handleAddLocalGame() {
-    createAddLocalGamePopup({
-      infoTitle: "Add a game",
-      infoMessage: "Search for a FitGirl Repacks game to add to your Library.",
-      action: async (game: DownloadedGame) => {
-        // Add to downloaded games list (DownloadedGame[])
-        setDownloadedGamesList(prev =>
-          prev.some(g => g.title === game.title) ? prev : [...prev, game]
-        );
-        // Add to collection as Game[]
-        const gameAsGame = libraryAPI.downloadedGameToGame(game);
-        setCollectionList(prev => {
-          const existing = prev.downloaded_games ?? [];
-          if (existing.some(g => g.title === game.title)) return prev;
-
-          return {
-            ...prev,
-            downloaded_games: [...existing, gameAsGame],
-          };
-        });
-      },
-    })
+  function handleAddLocalGame() {
+    createAddLocalGamePopup(game => {
+      setDownloadedGamesList(previous => [...previous, game]);
+      setCollectionList(previous => ({
+        ...previous,
+        downloaded_games: [...(previous.downloaded_games ?? []), libraryAPI.downloadedGameToGame(game)],
+      }));
+    });
   }
 
   function getSortedCollections() {
@@ -192,7 +217,7 @@ function Library() {
 
   const focusStyle = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent";
 
-  return (
+  const overview = () => (
     <div class="library flex h-full min-h-0 flex-col bg-background text-text md:flex-row">
       <aside class="flex max-h-44 shrink-0 flex-col border-b border-secondary-20 bg-popup-background px-3 pb-3 md:max-h-none md:w-56 md:border-r md:border-b-0 md:px-4 md:pb-5">
         <div class="flex min-h-16 items-center gap-2 px-2">
@@ -201,35 +226,23 @@ function Library() {
         </div>
         <div class="mb-2 flex items-center justify-between gap-2 px-2">
           <h2 class="text-sm font-medium text-muted">Collections</h2>
-          <button
-            type="button"
-            class={`grid size-8 place-items-center rounded-md text-muted hover:bg-secondary-20 hover:text-text ${focusStyle}`}
-            aria-label="New collection"
-            title="New collection"
-            onClick={handleCreateNewCollection}
-          >
-            <Plus class="size-4" aria-hidden="true" />
-          </button>
+          <Button size="sm" variant="quiet" ariaLabel="New collection" title="New collection"
+            icon={<Plus class="size-4" />} onClick={handleCreateNewCollection} />
         </div>
-        <nav aria-label="Library collections" class="min-h-0 overflow-auto [scrollbar-color:var(--color-secondary-30)_transparent]">
+        <nav aria-label="Library collections" class="min-h-0 overflow-auto thin-scrollbar">
           <ul class="space-y-1 pb-1">
             <For each={getSortedCollections()}>
               {(key) => (
                 <li>
-                  <button
-                    type="button"
-                    aria-pressed={selectedCollection() === key}
-                    title={collectionLabel(key)}
-                    onClick={() => showCollection(key)}
-                    class={`flex min-h-10 w-full items-center gap-2 rounded-md px-3 text-left text-sm transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${selectedCollection() === key
-                      ? "bg-accent/15 font-medium text-text"
-                      : "text-muted hover:bg-secondary-20/60 hover:text-text"}`}
-                  >
-                    <span class="min-w-0 flex-1 truncate">{collectionLabel(key)}</span>
-                    <Show when={!isLoading() && !loadFailed()}>
-                      <span class="shrink-0 text-xs tabular-nums text-muted">{collectionList()[key]?.length ?? 0}</span>
-                    </Show>
-                  </button>
+                  <Button variant={selectedCollection() === key ? "glass" : "quiet"}
+                    ariaPressed={selectedCollection() === key} title={collectionLabel(key)}
+                    onClick={() => showCollection(key)} class="w-full [&>span]:w-full"
+                    label={<span class="flex items-center justify-between gap-2">
+                      <span class="truncate">{collectionLabel(key)}</span>
+                      <Show when={!isLoading() && !loadFailed()}>
+                        <span class="shrink-0 text-xs tabular-nums text-muted">{collectionList()[key]?.length ?? 0}</span>
+                      </Show>
+                    </span>} />
                 </li>
               )}
             </For>
@@ -250,73 +263,19 @@ function Library() {
           <Show when={isDownloadedView()}>
             <div class="flex flex-wrap items-center gap-3">
               <Show when={layoutType() === "row"}>
-                <div role="group" aria-label="Game layout" class="flex items-center gap-0.5 rounded-lg border border-secondary-20 p-2">
-                  <label class="flex h-9 items-center gap-2 whitespace-nowrap text-sm text-muted">
-                    Tile size
-                    <input
-                      type="range"
-                      class={`
-    h-1.5 w-24 cursor-pointer appearance-none rounded-full
-    bg-accent/20
-    [&::-webkit-slider-thumb]:appearance-none
-    [&::-webkit-slider-thumb]:size-3.5
-    [&::-webkit-slider-thumb]:rounded-full
-    [&::-webkit-slider-thumb]:bg-accent
-    [&::-webkit-slider-thumb]:transition-shadow
-    [&::-webkit-slider-thumb]:hover:ring-4
-    [&::-webkit-slider-thumb]:hover:ring-accent/20
-    [&::-moz-range-thumb]:size-3.5
-    [&::-moz-range-thumb]:rounded-full
-    [&::-moz-range-thumb]:border-0
-    [&::-moz-range-thumb]:bg-accent
-    ${focusStyle}
-  `}
-                      style={{
-                        background: `linear-gradient(
-      to right,
-      var(--color-accent) 0%,
-      var(--color-accent) ${((tileSize() - minTileSize) /
-                            (maxTileSize - minTileSize)) * 100
-                          }%,
-      color-mix(in srgb, var(--color-accent) 20%, transparent) ${((tileSize() - minTileSize) /
-                            (maxTileSize - minTileSize)) * 100
-                          }%,
-      color-mix(in srgb, var(--color-accent) 20%, transparent) 100%
-    )`,
-                      }}
-                      min={minTileSize}
-                      max={maxTileSize}
-                      step={10}
-                      value={tileSize()}
-                      aria-label="Tile size"
-                      aria-valuetext={`${tileSize()} pixels`}
-                      onInput={(event) =>
-                        changeTileSize(event.currentTarget.valueAsNumber)
-                      }
-                    />
-                  </label>
+                <div class="flex items-center gap-2 text-sm text-muted">
+                  Tile size
+                  <RangeSlider class="max-w-40 min-w-36" min={minTileSize} max={maxTileSize} step={10}
+                    value={tileSize()} onInput={changeTileSize} ariaLabel="Tile size" ariaValueText={`${tileSize()} pixels`} />
                 </div>
               </Show>
               <Show when={downloadedGamesList().length > 0}>
                 <div role="group" aria-label="Game layout" class="flex items-center gap-0.5 rounded-lg border border-secondary-20 p-0.5">
-                  <button
-                    type="button"
-                    class={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm ${focusStyle} ${layoutType() === "column" ? "bg-secondary-20 text-text" : "text-muted hover:text-text"}`}
-                    aria-pressed={layoutType() === "column"}
-                    onClick={() => selectLayout("column")}
-                  >
-                    <List class="size-4" aria-hidden="true" /> List
-                  </button>
-                  <button
-                    type="button"
-                    class={`flex h-8 items-center gap-1.5 rounded-md px-2.5 text-sm ${focusStyle} ${layoutType() === "row" ? "bg-secondary-20 text-text" : "text-muted hover:text-text"}`}
-                    aria-pressed={layoutType() === "row"}
-                    onClick={() => selectLayout("row")}
-                  >
-                    <LayoutGrid class="size-4" aria-hidden="true" /> Grid
-                  </button>
+                  <Button size="sm" variant={layoutType() === "column" ? "glass" : "quiet"} ariaPressed={layoutType() === "column"}
+                    onClick={() => selectLayout("column")} icon={<List class="size-4" />} label="List" />
+                  <Button size="sm" variant={layoutType() === "row" ? "glass" : "quiet"} ariaPressed={layoutType() === "row"}
+                    onClick={() => selectLayout("row")} icon={<LayoutGrid class="size-4" />} label="Grid" />
                 </div>
-
               </Show>
               <Button class={focusStyle} label="Add game" icon={<FolderPlus class="size-4" />} onClick={handleAddLocalGame} size="sm" />
             </div>
@@ -333,12 +292,14 @@ function Library() {
           </Show>
         </header>
 
-        <div ref={element => rememberScroll(element, () => `library:${selectedCollection()}`)} class="min-h-0 flex-1 overflow-auto px-5 py-5 [scrollbar-color:var(--color-secondary-30)_transparent] lg:px-6">
+        <div ref={element => rememberScroll(element, () => `library:${selectedCollection()}`)} class="min-h-0 flex-1 overflow-auto px-5 py-5 thin-scrollbar lg:px-6">
           <Show when={!isLoading()} fallback={<p role="status" class="py-8 text-sm text-muted">Loading Library…</p>}>
             <Show when={!loadFailed()} fallback={<p role="status" class="py-8 text-sm text-muted">The Library could not be loaded. Reopen it to try again.</p>}>
               <Show when={isDownloadedView()} fallback={
                 <CollectionList
                   collectionGamesList={selectedGames}
+                  installedGame={game => downloadedGamesList().find(entry => artworkId(entry) === artworkId(game))}
+                  onOpenInstalled={openGame}
                   collectionName={selectedCollection()}
                   onGameRemove={removeCollectionGame}
                 />
@@ -351,11 +312,8 @@ function Library() {
                 }>
                   <GameDownloadedItem
                     downloadedGamesList={downloadedGamesList}
-                    onGameInfoUpdate={(title, info) => {
-                      setDownloadedGamesList(previous =>
-                        previous.map(game => game.title === title ? { ...game, executable_info: info } : game)
-                      );
-                    }}
+                    onMove={moveGame}
+                    onGameInfoUpdate={updateGame}
                     onGameDelete={(title) => {
                       setDownloadedGamesList(previous => previous.filter(game => game.title !== title));
                       removeCollectionGame(downloadedCollection, title);
@@ -378,6 +336,12 @@ function Library() {
         </div>
       </section>
     </div>
+  );
+
+  return (
+    <Show when={selectedGame()} keyed fallback={overview()}>
+      {game => <InstalledGame game={game} update={updateGame} />}
+    </Show>
   );
 }
 

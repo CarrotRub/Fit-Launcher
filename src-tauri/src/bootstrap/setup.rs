@@ -1,4 +1,5 @@
 use crate::bootstrap::hooks::shutdown_hook;
+use crate::bootstrap::network::*;
 use crate::game_info::*;
 use crate::image_colors::*;
 use crate::utils::*;
@@ -260,19 +261,25 @@ pub async fn start_app() -> anyhow::Result<()> {
                     local.block_on(&rt, async move {
                         let start = Instant::now();
 
-                        report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::SyncingSitemaps, None);
-                        info!("Phase 1: Syncing sitemap data...");
-                        let sitemap_error = download_all_sitemaps(&app_for_scrapers).await.err();
-                        if let Some(error) = &sitemap_error {
-                            error!("Sitemap sync failed: {error:#?}");
-                        }
+                        let (sitemap_error, category_error) = if started_offline().await {
+                            (None, None)
+                        } else {
+                            report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::SyncingSitemaps, None);
+                            info!("Phase 1: Syncing sitemap data...");
+                            let sitemap_error = download_all_sitemaps(&app_for_scrapers).await.err();
+                            if let Some(error) = &sitemap_error {
+                                error!("Sitemap sync failed: {error:#?}");
+                            }
 
-                        report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::UpdatingCatalog, None);
-                        info!("Phase 2: Updating game categories...");
-                        let category_error = run_all_scrapers(app_for_scrapers.clone()).await.err();
-                        if let Some(error) = &category_error {
-                            error!("Scrapers failed: {error:#?}");
-                        }
+                            report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::UpdatingCatalog, None);
+                            info!("Phase 2: Updating game categories...");
+                            let category_error = run_all_scrapers(app_for_scrapers.clone()).await.err();
+                            if let Some(error) = &category_error {
+                                error!("Scrapers failed: {error:#?}");
+                            }
+
+                            (sitemap_error, category_error)
+                        };
 
                         report_catalog_progress(&app_for_scrapers, CatalogStartupPhase::BuildingIndex, None);
                         info!("Phase 3: Building search index...");
@@ -315,16 +322,12 @@ pub async fn start_app() -> anyhow::Result<()> {
                 spawn({
                     let app = app_handle.clone();
                     async move {
+                        if started_offline().await {
+                            return;
+                        }
                         if let Err(err) = refresh_discovery_games(app).await {
                             error!("refresh_discovery_games failed: {:#?}", err);
                         }
-                    }
-                });
-
-                spawn({
-                    let app = app_handle.clone();
-                    async move {
-                        crate::bootstrap::network::perform_network_request(app).await;
                     }
                 });
 

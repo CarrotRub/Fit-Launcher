@@ -45,11 +45,6 @@ export type AddToCollectionProps<T extends any[] = any[]> = PopupProps<T> &
     createCollection: () => void | Promise<void>;
   };
 
-export type AddLocalGamePopupProps<T extends any[] = any[]> = PopupProps<T> &
-  Omit<PopupProps, "action"> & {
-    action?: (game: DownloadedGame) => void | Promise<void>;
-  };
-
 export type DownloadPopupProps<T extends any[] = any[]> = PopupProps<T> & {
   downloadedGame: DownloadedGame;
   gameDetails: GameDetails;

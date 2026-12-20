@@ -22,6 +22,8 @@ export default function RangeSlider(props: RangeSliderProps) {
                 {/* Thumb Handle */}
                 <input
                     type="range"
+                    aria-label={props.ariaLabel}
+                    aria-valuetext={props.ariaValueText}
                     min={props.min || 0}
                     max={props.max || 50}
                     step={props.step || 1}

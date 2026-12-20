@@ -9,7 +9,9 @@ export default function PathInput(props: PathInputProps) {
     const [isFocused, setIsFocused] = createSignal(false);
     const [isValid, setIsValid] = createSignal(false);
 
+    let revision = 0;
     const validatePath = async (path: string) => {
+        const current = ++revision;
         if (!path) {
             setIsValid(false);
             props.onPathChange?.(path, false);
@@ -18,11 +20,12 @@ export default function PathInput(props: PathInputProps) {
 
         try {
             const pathExists = await exists(path);
+            if (current !== revision) return;
             setIsValid(pathExists);
             props.onPathChange?.(path, pathExists);
             return pathExists;
-        } catch (error) {
-            console.error("Validation error:", error);
+        } catch {
+            if (current !== revision) return;
             setIsValid(false);
             props.onPathChange?.(path, false);
             return false;
@@ -43,10 +46,12 @@ export default function PathInput(props: PathInputProps) {
             });
 
             if (selected) {
+                props.onFileSelected?.(selected);
                 await validatePath(selected);
             }
         } catch (error) {
-            console.error("File dialog error:", error);
+            if (props.onError) props.onError(error);
+            else console.error("File dialog error:", error);
         }
     };
 
@@ -71,13 +76,14 @@ export default function PathInput(props: PathInputProps) {
             >
                 <input
                     type="text"
+                    aria-label={props.ariaLabel}
                     placeholder={props.placeholder || "Enter a path"}
                     value={props.value}
                     onInput={async (e) => { props.onPathChange?.(e.currentTarget.value, false); await validatePath(e.currentTarget.value); }}
                     onFocus={() => setIsFocused(true)}
                     onBlur={() => setIsFocused(false)}
                     class={`
-                      flex-1  px-4 bg-transparent
+                      min-w-0 flex-1 px-4 bg-transparent
                       text-text placeholder:text-text/55
                       focus:outline-none
                     `}
@@ -85,6 +91,8 @@ export default function PathInput(props: PathInputProps) {
 
                 <div class="flex items-center pr-2 gap-1">
                     <Button
+                        ariaLabel="Browse"
+                        title="Browse"
                         onClick={openFileDialog}
                         variant="glass"
                         icon={<FolderOpen size={18} class="text-accent" stroke-width={2} />}

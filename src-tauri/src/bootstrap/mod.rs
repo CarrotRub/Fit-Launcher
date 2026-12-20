@@ -5,7 +5,6 @@ pub mod setup;
 pub mod tray;
 
 pub use logging::init_logging;
-pub use network::perform_network_request;
 pub use setup::start_app;
 pub use tray::setup_tray;
 

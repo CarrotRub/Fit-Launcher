@@ -15,9 +15,15 @@ const variants = {
 
 const Button = (props: ButtonProps) => (
   <button
+    type={props.type ?? "button"}
+    title={props.title}
+    aria-pressed={props.ariaPressed}
+    aria-expanded={props.ariaExpanded}
     id={props.id}
     aria-label={props.ariaLabel}
     onClick={props.onClick}
+    onPointerDown={props.onPointerDown}
+    onKeyDown={props.onKeyDown}
     disabled={props.disabled}
     class={`group relative inline-flex max-w-full items-center justify-center gap-2 align-middle
       border font-medium leading-5 transition-[background-color,border-color,filter,transform] duration-150

@@ -109,3 +109,69 @@ pub fn credentials_list() -> Result<CredentialInfo, CredentialError> {
         configured_providers: list_configured(),
     })
 }
+
+fn steamgrid_entry() -> Result<Entry, String> {
+    Entry::new(SERVICE_NAME, "steamgriddb").map_err(|_| "Could not open the system keyring".into())
+}
+
+fn read_key(entry: &Entry) -> Result<Option<String>, String> {
+    match entry.get_password() {
+        Ok(key) => Ok(Some(key)),
+        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(_) => Err("Could not read the system keyring".into()),
+    }
+}
+
+fn save_key(entry: &Entry, value: &str) -> Result<(), String> {
+    let key = value.trim();
+    if key.is_empty() || key.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err("Enter a SteamGridDB API key without spaces".into());
+    }
+    entry
+        .set_password(key)
+        .map_err(|_| "Could not save the key in the system keyring".into())
+}
+
+pub fn steamgrid_key() -> Result<String, String> {
+    read_key(&steamgrid_entry()?)?
+        .ok_or_else(|| "Add your API key in Settings → SteamGridDB".into())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn steamgrid_configured() -> Result<bool, String> {
+    Ok(read_key(&steamgrid_entry()?)?.is_some())
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn steamgrid_save_key(api_key: String) -> Result<(), String> {
+    save_key(&steamgrid_entry()?, &api_key)
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn steamgrid_remove_key() -> Result<(), String> {
+    match steamgrid_entry()?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+        Err(_) => Err("Could not remove the key from the system keyring".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artwork_key_can_be_replaced_and_cleared() {
+        let entry = Entry::new_with_credential(Box::new(keyring::mock::MockCredential::default()));
+        assert_eq!(read_key(&entry).unwrap(), None);
+        save_key(&entry, "  first  ").unwrap();
+        assert!(save_key(&entry, "  ").is_err());
+        assert_eq!(read_key(&entry).unwrap().as_deref(), Some("first"));
+        save_key(&entry, "second").unwrap();
+        assert_eq!(read_key(&entry).unwrap().as_deref(), Some("second"));
+        entry.delete_credential().unwrap();
+        assert_eq!(read_key(&entry).unwrap(), None);
+    }
+}

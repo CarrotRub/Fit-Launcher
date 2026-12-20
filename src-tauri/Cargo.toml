@@ -93,6 +93,7 @@ fit-launcher-torrent = { path = "./local-crates/fit-launcher-torrent" }
 fit-launcher-ui-automation = { path = "./local-crates/fit-launcher-ui-automation" }
 fit-launcher-config = { path = "./local-crates/fit-launcher-config" }
 fit-launcher-scraping = { path = "./local-crates/fit-launcher-scraping" }
+fit-launcher-artwork = { path = "./local-crates/fit-launcher-artwork" }
 fit-launcher-library = { path = "./local-crates/fit-launcher-library" }
 fit-launcher-download-manager = { path = "./local-crates/fit-launcher-download-manager" }
 fit-launcher-game-comments = { path = "./local-crates/fit-launcher-game-comments" }
@@ -114,6 +115,7 @@ members = [
     "local-crates/fit-launcher-ddl",
     "local-crates/fit-launcher-integrations",
     "local-crates/fit-launcher-installer-controller",
+    "local-crates/fit-launcher-artwork",
     "local-crates/fit-launcher-library",
     "local-crates/fit-launcher-scraping",
     "local-crates/fit-launcher-torrent",

@@ -12,7 +12,11 @@ export default function TextInput(props: TextInputProps) {
         ${isFocused() ? "border-primary/60 ring-1 ring-primary/20" : "border-secondary-20"}
       `}>
         <input
-          type="text"
+          id={props.id}
+          aria-label={props.ariaLabel}
+          type={props.type ?? "text"}
+          autocomplete={props.type === "password" ? "off" : undefined}
+          spellcheck={props.type === "password" ? false : undefined}
           value={props.value}
           disabled={props.disabled}
           placeholder={props.placeholder}
@@ -20,7 +24,7 @@ export default function TextInput(props: TextInputProps) {
           onFocus={() => setIsFocused(true)}
           onBlur={() => setIsFocused(false)}
           class={`
-                      flex-1 py-2.5 px-4 bg-transparent
+                      min-w-0 flex-1 py-2.5 px-4 bg-transparent
                       text-text placeholder:text-text/55
                       focus:outline-none
                     `}

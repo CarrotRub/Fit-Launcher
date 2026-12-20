@@ -1,6 +1,8 @@
 import { onMount, type JSX } from "solid-js";
 import DownloadConfigurationPage from "./Settings-Categories/Download/Download";
 import GlobalSettingsPage from "./Settings-Categories/Global/GlobalSettingsPage";
+import { useLocation } from "@solidjs/router";
+import ArtworkSettings from "./Settings-Categories/ArtworkSettings";
 import DebridSettingsPage from "./Settings-Categories/Debrid/DebridSettings";
 
 import {
@@ -13,6 +15,7 @@ import {
   Monitor,
   HardDriveDownload,
   Archive,
+  Images,
   Info,
   Zap
 } from "lucide-solid";
@@ -30,7 +33,7 @@ function SettingsPane() {
   const { activeCategory } = useSettingsContext();
   return (
     <div ref={element => rememberScroll(element, () => `settings:${activeCategory()}`)}
-      class="col-start-2 overflow-y-auto bg-background-70 no-scrollbar">
+      class="col-start-2 overflow-y-auto bg-background-70 thin-scrollbar">
       <SettingsContent />
     </div>
   );
@@ -52,6 +55,7 @@ function SettingsContent(): JSX.Element {
 
   const contentMap: Record<SettingsGroup, () => JSX.Element> = {
     global: () => {
+      if (activeCategory() === "global-artwork") return <ArtworkSettings />;
       if (activeCategory() === "global-debrid") {
         return <DebridSettingsPage />;
       }
@@ -70,7 +74,9 @@ function SettingsContent(): JSX.Element {
 function SettingsSidebar(): JSX.Element {
   const { setActiveCategory, setActiveGroup } = useSettingsContext();
 
+  const location = useLocation();
   onMount(() => {
+    if (location.query.section === "steamgriddb") return handleActivateElem("settings-artwork", "global-artwork");
     handleActivateElem("settings-display", "global-display");
   });
 
@@ -113,6 +119,7 @@ function SettingsSidebar(): JSX.Element {
             <SidebarLink id="settings-display" label="App Settings" icon={Monitor} onClick={() => handleActivateElem("settings-display", "global-display")} />
             <SidebarLink id="settings-dns" label="DNS Settings" icon={Network} onClick={() => handleActivateElem("settings-dns", "global-dns")} />
             <SidebarLink id="settings-install" label="Install Settings" icon={HardDriveDownload} onClick={() => handleActivateElem("settings-install", "global-install")} />
+            <SidebarLink id="settings-artwork" label="SteamGridDB" icon={Images} onClick={() => handleActivateElem("settings-artwork", "global-artwork")} />
             <SidebarLink id="settings-cache" label="Cache & Logs" icon={Archive} onClick={() => handleActivateElem("settings-cache", "global-cache")} />
             <SidebarLink id="settings-appinfo" label="App Info" icon={Info} onClick={() => handleActivateElem("settings-appinfo", "global-appinfo")} />
           </ul>

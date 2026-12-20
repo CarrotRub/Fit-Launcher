@@ -78,6 +78,13 @@ export function extractMainTitle(title: string): string {
     ?.replace(/[\u2013].*$/, "");
 }
 
+export function artworkSearchTitle(title: string): string {
+  return extractMainTitle(title)
+    .replace(/[™®]/g, "")
+    .replace(/\s*(?:[:–—-]\s*)?(?:\bv(?:ersion)?\.?\s*\d+(?:\.\d+)+|\bbuild\s+\d+|\+\s*(?:\d+\s*)?DLC|\[FitGirl).*$/i, "")
+    .replace(/\s+/g, " ").trim() || title.trim();
+}
+
 export function cleanForFolder(title: string): string {
   // https://learn.microsoft.com/en-us/windows/win32/fileio/naming-a-file
   const forbidden = /[<>:"/\\|?*\x00-\x1F]/g;

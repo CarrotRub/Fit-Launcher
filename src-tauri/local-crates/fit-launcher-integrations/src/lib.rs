@@ -13,4 +13,5 @@ pub use debrid::{
 pub use credentials::{
     CredentialError, CredentialInfo, CredentialStatus, credentials_exists, credentials_get,
     credentials_list, credentials_remove, credentials_status, credentials_store,
+    steamgrid_configured, steamgrid_remove_key, steamgrid_save_key,
 };

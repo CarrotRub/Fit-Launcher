@@ -25,6 +25,7 @@ export default function CheckboxClassic(props: CheckboxClassicProps) {
                 transition-all duration-200 ease-in-out
                 hover:border-accent
                 peer-focus:ring-1 peer-focus:ring-accent 
+                peer-checked:[&>svg]:opacity-100
                 peer-checked:bg-accent
                 peer-checked:border-accent
                 peer-disabled:opacity-50 peer-disabled:cursor-not-allowed
@@ -35,7 +36,6 @@ export default function CheckboxClassic(props: CheckboxClassicProps) {
                         text-text
                         opacity-0
                         transition-opacity duration-200
-                        peer-checked:opacity-100
                         peer-disabled:opacity-30
                     "
                     viewBox="0 0 20 20"

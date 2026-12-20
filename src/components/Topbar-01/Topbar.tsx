@@ -17,7 +17,8 @@ export default function Topbar() {
   const [isFullscreen, setIsFullscreen] = createSignal(false);
 
   const isActive = (path: string) => {
-    return routeHistory.at(-1) === path;
+    const current = routeHistory.at(-1);
+    return current === path || (path === "/library" && current?.startsWith("/library?"));
   };
 
   const appWindow = getCurrentWebviewWindow();
@@ -163,10 +164,6 @@ export default function Topbar() {
     document.getElementById('titlebar-minimize')?.addEventListener('click', () => appWindow.minimize());
     document.getElementById('titlebar-maximize')?.addEventListener('click', handleMaximize);
     document.getElementById('titlebar-close')?.addEventListener('click', () => handleWindowClose());
-
-    listen('network-failure', (event: Event<{ message: string }>) => {
-      console.error(`Network failure: ${event.payload.message}`);
-    });
 
     listen('scraping_failed_event', (event: Event<{ message: string }>) => {
       console.error('Scraping failed:', event.payload.message);

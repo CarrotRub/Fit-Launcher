@@ -19,7 +19,10 @@ export interface CheckboxClassicProps {
 export interface DropdownProps<T = string> {
   list: T[];
   activeItem?: T;
-  onListChange: (item: T) => Promise<void>;
+  onListChange: (item: T) => void | Promise<void>;
+  itemLabel?: (item: T) => string;
+  inline?: boolean;
+  disabled?: boolean;
   placeholder?: string;
   removableList?: T[];
   onRemove?: (item: T) => Promise<void> | void;
@@ -27,10 +30,16 @@ export interface DropdownProps<T = string> {
 }
 
 export interface ButtonProps {
+  onPointerDown?: JSX.EventHandler<HTMLButtonElement, PointerEvent>;
+  onKeyDown?: JSX.EventHandler<HTMLButtonElement, KeyboardEvent>;
+  type?: "button" | "submit" | "reset";
+  title?: string;
+  ariaPressed?: boolean;
+  ariaExpanded?: boolean;
   ariaLabel?: string;
   id?: string;
   class?: string;
-  onClick: (e: MouseEvent) => any | Promise<any>;
+  onClick?: (e: MouseEvent) => void;
   label?: string | JSX.Element;
   disabled?: boolean;
   variant?: "glass" | "solid" | "bordered" | "quiet";
@@ -40,6 +49,8 @@ export interface ButtonProps {
 }
 
 export interface RangeSliderProps {
+  ariaLabel?: string;
+  ariaValueText?: string;
   value: number;
   min?: number;
   max?: number;
@@ -49,6 +60,9 @@ export interface RangeSliderProps {
 }
 
 export interface PathInputProps {
+  ariaLabel?: string;
+  onFileSelected?: (path: string) => void;
+  onError?: (error: unknown) => void;
   value?: string;
   placeholder?: string;
   initialPath?: string;
@@ -61,6 +75,9 @@ export interface PathInputProps {
 }
 
 export interface TextInputProps {
+  type?: "text" | "password";
+  id?: string;
+  ariaLabel?: string;
   value: string;
   class?: string;
   placeholder?: string;

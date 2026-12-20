@@ -1,95 +1,65 @@
 import { ChevronDown, X } from "lucide-solid";
-import { createSignal, Show } from "solid-js";
+import { createSignal, For, Show } from "solid-js";
 import { DropdownProps } from "../../../types/components/types";
+import Button from "../Button/Button";
 
+export default function Dropdown<T,>(props: DropdownProps<T>) {
+  const [isOpen, setIsOpen] = createSignal(false);
+  const [selecting, setSelecting] = createSignal(false);
+  const label = (item: T) => props.itemLabel?.(item) ?? String(item);
 
-export default function Dropdown<T extends string | number>(props: DropdownProps<T>) {
-    const [isOpen, setIsOpen] = createSignal(false);
-    const [isAnimating, setIsAnimating] = createSignal(false);
+  async function select(item: T) {
+    setSelecting(true);
+    try {
+      await props.onListChange(item);
+      setIsOpen(false);
+    } finally {
+      setSelecting(false);
+    }
+  }
 
-    const handleSelection = async (item: T) => {
-        setIsAnimating(true);
-        await props.onListChange(item);
-        setIsOpen(false);
-        setTimeout(() => setIsAnimating(false), 150);
-    };
-
-    return (
-        <div class="relative w-full max-w-xs">
-            <button
-                onClick={() => setIsOpen(!isOpen())}
-                class={`
-          w-fit flex items-center justify-between gap-2
-          py-2.5 px-4 rounded-lg border
-          transition-all duration-200 
-          ${isOpen()
-                        ? "border-accent bg-background-70 shadow-sm"
-                        : "border-accent/60 bg-background hover:bg-background-70"}
-        `}
-            >
-                <span class="truncate text-text">
-                    {props.activeItem ?? props.placeholder ?? "Select an option"}
-                </span>
-                <ChevronDown
-                    size={16}
-                    class={`transition-transform duration-200 ${isOpen() ? "rotate-180 text-accent" : "text-muted"}`}
+  return (
+    <div class={props.inline ? "relative w-full" : "relative w-full max-w-xs"}>
+      <Show when={!props.inline}>
+        <Button
+          variant="bordered"
+          class={`flex-row-reverse ${props.buttonClass ?? ""}`}
+          disabled={props.disabled}
+          ariaExpanded={isOpen()}
+          onClick={() => setIsOpen(!isOpen())}
+          label={<span class="block truncate">{props.activeItem != null ? label(props.activeItem) : props.placeholder ?? "Select an option"}</span>}
+          icon={<ChevronDown size={16} class="transition-transform" classList={{ "rotate-180": isOpen() }} />}
+        />
+      </Show>
+      <Show when={props.inline || isOpen()}>
+        <ul class={`thin-scrollbar w-full divide-y divide-secondary-20 overflow-y-auto rounded-lg border border-secondary-30 bg-popup-background shadow-lg
+          ${props.inline ? "max-h-44" : "absolute z-50 mt-1.5 max-h-64"}`}>
+          <For each={props.list}>{item =>
+            <li class="flex items-center">
+              <Button
+                variant="quiet"
+                notRounded
+                class="min-w-0 flex-1 justify-start! text-left aria-pressed:bg-accent/10 aria-pressed:text-accent"
+                disabled={props.disabled || selecting()}
+                title={label(item)}
+                ariaPressed={item === props.activeItem}
+                label={<span class="block truncate">{label(item)}</span>}
+                onClick={() => select(item)}
+              />
+              <Show when={props.removableList?.includes(item)}>
+                <Button
+                  variant="quiet"
+                  disabled={props.disabled || selecting()}
+                  title="Remove"
+                  ariaLabel={`Remove ${label(item)}`}
+                  icon={<X size={14} />}
+                  onClick={() => props.onRemove?.(item)}
                 />
-            </button>
-
-            <Show when={isOpen()}>
-                <div
-                    class={`
-            absolute z-50 mt-1.5 w-full
-            bg-popup-background border border-secondary-30 rounded-lg
-            shadow-lg shadow-background/50 backdrop-blur-sm
-            transition-opacity duration-200 no-scrollbar
-            ${isAnimating() ? "opacity-90" : "opacity-100"}
-          `}
-                >
-                    <ul class="group max-w-full divide-y divide-secondary-20/50">
-                        {props.list.map((item) => {
-                            const isRemovable = props.removableList?.includes(item);
-                            const isActive = item === props.activeItem;
-
-                            return (
-                                <li class="relative group flex justify-between min-w-full">
-                                    <button
-                                        onClick={() => handleSelection(item)}
-                                        class={`
-                                          w-full flex items-center justify-between  
-                                          text-sm transition-all duration-200
-                                          ${isActive
-                                                ? "bg-accent/10 text-accent font-medium"
-                                                : "text-text hover:bg-secondary-20/20"}
-                                          ${isAnimating() ? "opacity-80" : "opacity-100"}
-                                        `}
-                                        title={String(item)}
-                                    >
-                                        <span class="truncate text-left flex-1 min-w-0 py-2.5 pl-4">
-                                            {String(item)}
-                                        </span>
-
-                                        <Show when={isRemovable}>
-                                            <button
-                                                onClick={async (e) => {
-                                                    e.stopPropagation();
-                                                    await props.onRemove?.(item);
-                                                }}
-                                                class="p-2 h-full border-l-1 border-secondary-20/50 transition-all duration-200 text-muted hover:text-primary hover:bg-accent/30"
-                                                title="Remove"
-                                            >
-                                                <X size={14} class="transition-transform hover:scale-110" />
-                                            </button>
-                                        </Show>
-                                    </button>
-
-                                    {isActive && <div class="absolute left-0 top-0 bottom-0 w-1 bg-accent" />}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                </div>
-            </Show>
-        </div>
-    );
+              </Show>
+            </li>
+          }</For>
+        </ul>
+      </Show>
+    </div>
+  );
 }

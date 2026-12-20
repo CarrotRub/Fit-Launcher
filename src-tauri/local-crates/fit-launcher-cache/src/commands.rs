@@ -310,10 +310,10 @@ async fn claim_space(manager: &CacheManager, exceed: isize) {
     }
 }
 
-async fn data_uri_from_cache(
+pub async fn cached_image_path(
     manager: &CacheManager,
     url: impl Into<String>,
-) -> Result<String, CacheError> {
+) -> Result<std::path::PathBuf, CacheError> {
     let (tx, rx) = kanal::bounded(0);
     manager
         .command_tx
@@ -321,17 +321,23 @@ async fn data_uri_from_cache(
         .await?;
     let result = rx.as_async().recv().await;
     match result {
-        Ok(Ok(Some(path))) if path.exists() => {
-            let mime = mime_guess::from_path(&path)
-                .first()
-                .ok_or(CacheError::MimeGuess)?;
-            let image_raw = tokio::fs::read(path).await?;
-            let mime = format!("{}/{}", mime.type_(), mime.subtype());
-
-            Ok(encode_data_uri(mime, Arc::new(image_raw)).await)
-        }
+        Ok(Ok(Some(path))) if path.exists() => Ok(path),
         _ => Err(CacheError::CacheMissing),
     }
+}
+
+async fn data_uri_from_cache(
+    manager: &CacheManager,
+    url: impl Into<String>,
+) -> Result<String, CacheError> {
+    let path = cached_image_path(manager, url).await?;
+    let mime = mime_guess::from_path(&path)
+        .first()
+        .ok_or(CacheError::MimeGuess)?;
+    let image_raw = tokio::fs::read(path).await?;
+    let mime = format!("{}/{}", mime.type_(), mime.subtype());
+
+    Ok(encode_data_uri(mime, Arc::new(image_raw)).await)
 }
 
 async fn encode_data_uri(mime: impl Display, image_raw: Arc<Vec<u8>>) -> String {
