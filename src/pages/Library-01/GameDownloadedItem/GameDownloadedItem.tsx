@@ -271,8 +271,8 @@ export default function GameDownloadedItem(props: {
               after:pointer-events-none after:absolute after:inset-0 after:rounded-[inherit] after:border after:border-secondary-30">
               <Show when={artwork(game, "hero")}>
                 {src => <div class="pointer-events-none absolute inset-0 -z-10 overflow-hidden [clip-path:inset(0_round_var(--corner-panel))]">
-                  <img src={src()} alt="" loading="lazy" class="size-full scale-[1.03] blur-xs object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-105" />
-                  <div class="absolute inset-0 bg-linear-to-r from-popup-background via-popup-background/70 to-popup-background/30 backdrop-blur-[1px]" />
+                  <img src={src()} alt="" loading="lazy" class="size-full scale-[1.03] blur-sm object-cover motion-safe:transition-transform motion-safe:duration-700 motion-safe:group-hover:scale-105" />
+                  <div class="absolute inset-0 bg-linear-to-r from-popup-background via-popup-background/20 to-popup-background/70" />
                 </div>}
               </Show>
               <div class="flex min-w-0 flex-wrap items-center gap-x-[clamp(8px,1.3cqw,18px)] gap-y-3 p-[clamp(7px,0.9cqw,12px)]">
