@@ -17,6 +17,7 @@ export interface CheckboxClassicProps {
 }
 
 export interface DropdownProps<T = string> {
+  variant?: ButtonProps["variant"];
   list: T[];
   activeItem?: T;
   onListChange: (item: T) => void | Promise<void>;
@@ -27,6 +28,7 @@ export interface DropdownProps<T = string> {
   removableList?: T[];
   onRemove?: (item: T) => Promise<void> | void;
   buttonClass?: string;
+  panelClass?: string;
 }
 
 export interface ButtonProps {
@@ -130,6 +132,7 @@ export interface DualRangeSliderProps {
 }
 
 export interface MultiSelectDropdownProps {
+  variant?: ButtonProps["variant"];
   options: string[];
   selected: string[];
   onChange: (selected: string[]) => void;

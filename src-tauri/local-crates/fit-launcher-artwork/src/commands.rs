@@ -75,7 +75,7 @@ fn save(path: &Path, bytes: Vec<u8>) -> Result<(), String> {
     reader.limits(limits);
     let image = reader
         .decode()
-        .map_err(|_| "Choose a valid PNG, JPEG or WebP image up to 8192 pixels per side")?;
+        .map_err(|_| "Choose a valid PNG, JPEG, WebP or ICO image up to 8192 pixels per side")?;
     fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
     let temp = path.with_file_name(format!("{}.png", uuid::Uuid::new_v4()));
     let result = image
@@ -426,6 +426,29 @@ mod tests {
             &Url::parse("https://i2.imageban.ru/out/cover.jpg").unwrap(),
             false
         ));
+    }
+
+    #[test]
+    fn saves_multi_size_ico_as_full_resolution_png() {
+        use image::codecs::ico::{IcoEncoder, IcoFrame};
+        let frames = [16, 256].map(|size| {
+            let pixels = vec![128; (size * size * 4) as usize];
+            IcoFrame::as_png(&pixels, size, size, image::ExtendedColorType::Rgba8).unwrap()
+        });
+        let mut bytes = Vec::new();
+        IcoEncoder::new(&mut bytes).encode_images(&frames).unwrap();
+        let dir = std::env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        let path = dir.join("icon.png");
+        save(&path, bytes).unwrap();
+        let saved = fs::read(&path).unwrap();
+        assert_eq!(
+            image::guess_format(&saved).unwrap(),
+            image::ImageFormat::Png
+        );
+        let icon = image::load_from_memory(&saved).unwrap().to_rgba8();
+        assert_eq!(icon.dimensions(), (256, 256));
+        assert_eq!(icon.get_pixel(0, 0).0, [128; 4]);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     fn png(width: u32) -> Vec<u8> {

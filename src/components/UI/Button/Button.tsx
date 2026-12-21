@@ -6,7 +6,7 @@ const sizes = {
   lg: "min-h-11 px-5 py-2 text-base",
 };
 
-const variants = {
+export const buttonVariants = {
   quiet: "bg-transparent border-transparent text-text/75 enabled:hover:text-text enabled:hover:bg-text/5",
   solid: "bg-[color-mix(in_srgb,var(--color-accent)_74%,black)] text-white border-black/10 shadow-[inset_0_1px_0_#ffffff1f] enabled:hover:brightness-110",
   glass: "bg-text/5 border-text/10 text-text enabled:hover:bg-text/10 enabled:hover:border-text/20",
@@ -30,7 +30,7 @@ const Button = (props: ButtonProps) => (
       focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent
       enabled:cursor-pointer motion-safe:enabled:active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50
       ${props.notRounded ? "rounded-none" : "rounded-control"}
-      ${sizes[props.size ?? "md"]} ${variants[props.variant ?? "solid"]}
+      ${sizes[props.size ?? "md"]} ${buttonVariants[props.variant ?? "solid"]}
       ${!props.label ? "aspect-square px-0!" : ""} ${props.class ?? ""}`}
   >
     {props.icon && <span class="inline-flex shrink-0">{props.icon}</span>}

@@ -12,7 +12,7 @@ sha2.workspace = true
 uuid.workspace = true
 specta.workspace = true
 reqwest = { workspace = true, features = ["json"] }
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "ico"] }
 fit-launcher-scraping = { path = "../fit-launcher-scraping" }
 fit-launcher-cache.workspace = true
 fit-launcher-integrations.workspace = true

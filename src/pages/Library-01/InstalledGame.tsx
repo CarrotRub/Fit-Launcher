@@ -16,7 +16,8 @@ import { ArtworkButton } from "./Artwork";
 
 const library = new LibraryApi();
 
-const glass = "border-[#ffffff30]! bg-[#07090e70]! backdrop-blur-[16px] hover:bg-(--ink)! hover:border-(--tint)!";
+const glassSurface = "border-[#ffffff30]! bg-[#07090e70]! backdrop-blur-[16px]";
+const glass = `${glassSurface} hover:bg-(--ink)! hover:border-(--tint)!`;
 const heading = "mb-4 flex items-center gap-2.5 font-titles text-[20px] leading-[1.3] font-semibold text-white";
 const caption = "font-titles text-[11px] leading-[1.5] font-semibold uppercase tracking-[.12em]";
 const statLabel = `${caption} text-[#ffffffa8] [@container(max-width:520px)]:text-[10px]`;
@@ -153,7 +154,8 @@ export default function InstalledGame(props: { game: DownloadedGame; update: (ga
                 icon={<Plus class="size-4" />} label={steamBusy() ? "Adding…" : "Add to Steam"} />
             }>
               <div class="w-60 max-w-full">
-                <Dropdown buttonClass={`${glass} w-full`} placeholder="Manage Steam integration"
+                <Dropdown variant="glass" buttonClass={`${glass} w-full`} placeholder="Manage Steam integration"
+                  panelClass={`${glassSurface} hover:border-(--tint)! [&_button:hover]:bg-(--ink)!`}
                   disabled={steamBusy() || shortcut.loading} list={["Update artwork", "Remove shortcut"]} onListChange={manageSteam} />
               </div>
             </Show>

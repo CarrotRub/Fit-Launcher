@@ -135,7 +135,7 @@ function Editor(props: { game: Entry; close: () => void }) {
           }</For>
         </div>
         <fieldset disabled={busy()} class="mt-3 grid grid-cols-2 gap-2">
-          <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp" onChange={e => {
+          <input ref={fileInput} type="file" hidden accept="image/png,image/jpeg,image/webp,.ico" onChange={e => {
             const file = e.currentTarget.files?.[0];
             if (file) apply(file);
             e.currentTarget.value = "";
@@ -195,7 +195,11 @@ function Editor(props: { game: Entry; close: () => void }) {
                 <Button variant="glass" disabled={busy()} onClick={() => apply(image.url)} title={"Use as " + slot()}
                   label={<>
                     <img loading="lazy" class="mb-2 h-32 w-full object-contain" alt="" src={image.thumb} />
-                    <span class="text-xs text-muted">{image.width} × {image.height}</span>
+                    <span class="text-xs text-muted">
+                      {image.width > 0 && image.height > 0
+                        ? `${image.width} × ${image.height}`
+                        : /\.ico(?:[?#]|$)/i.test(image.url) ? ".ico" : "Size unavailable"}
+                    </span>
                   </>} />
               }</For>
             </div>
