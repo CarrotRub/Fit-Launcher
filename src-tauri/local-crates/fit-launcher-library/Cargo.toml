@@ -11,3 +11,10 @@ tracing = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 fit-launcher-scraping = { path = "../fit-launcher-scraping/" }
+
+anyhow.workspace = true
+sysinfo.workspace = true
+crc32fast = "1"
+tempfile = "3"
+winreg = "0.55"
+chrono.workspace = true

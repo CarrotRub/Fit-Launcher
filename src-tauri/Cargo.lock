@@ -1836,13 +1836,19 @@ dependencies = [
 name = "fit-launcher-library"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
+ "chrono",
+ "crc32fast",
  "directories",
  "fit-launcher-scraping",
  "serde",
  "serde_json",
  "specta",
+ "sysinfo",
  "tauri",
+ "tempfile",
  "tracing",
+ "winreg 0.55.0",
 ]
 
 [[package]]

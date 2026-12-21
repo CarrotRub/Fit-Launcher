@@ -1,12 +1,14 @@
 import Button from "../../components/UI/Button/Button";
 import { useNavigate } from "@solidjs/router";
 import { createResource, createSignal, For, onCleanup, Show } from "solid-js";
-import { ArrowLeft, ChevronDown, Cog, Play, Settings2 } from "lucide-solid";
+import { ArrowLeft, ChevronDown, Cog, Play, Plus, Settings2 } from "lucide-solid";
+import Dropdown from "../../components/UI/Dropdown/Dropdown";
+import { confirm, message } from "@tauri-apps/plugin-dialog";
 import { commands, DownloadedGame } from "../../bindings";
 import { LibraryApi } from "../../api/library/api";
 import { artworkColor, enhanceLogo } from "./artworkColor";
 import "./InstalledGame.css";
-import { artwork, hideHeroTitle } from "../../api/library/artwork";
+import { artwork, artworkId, hideHeroTitle } from "../../api/library/artwork";
 import { extractMainTitle, formatDate, formatDiskSize, formatPlayTime } from "../../helpers/format";
 import { showError } from "../../helpers/error";
 import { selectGameExecutable } from "../../Pop-Ups/Add-Local-Game-PopUp/Add-Local-Game-PopUp";
@@ -27,12 +29,53 @@ export default function InstalledGame(props: { game: DownloadedGame; update: (ga
   const info = game.executable_info;
   const path = info.executable_path;
   const [launching, setLaunching] = createSignal(false);
+  const [steamBusy, setSteamBusy] = createSignal(false);
+  const [shortcut, { refetch: refreshShortcut }] = createResource(async () => {
+    if (!path) return null;
+    try {
+      const result = await commands.steamShortcutId(path);
+      return result.status === "ok" ? result.data : null;
+    } catch { return null; }
+  });
+  const checkSteam = () => { if (!steamBusy()) void refreshShortcut(); };
+  window.addEventListener("focus", checkSteam);
+  onCleanup(() => window.removeEventListener("focus", checkSteam));
   const [available, { refetch }] = createResource(async () => {
     if (!path) return false;
     try { return (await commands.availableGameExecutables([path])).includes(path); }
     catch { return false; }
   });
   const locate = () => selectGameExecutable(game, executable_info => props.update({ ...game, executable_info }));
+
+  async function manageSteam(action: string) {
+    if (steamBusy() || !path || shortcut.loading) return;
+    const expected = shortcut() ?? null;
+    if (action !== "Add to Steam" && expected === null) return;
+    setSteamBusy(true);
+    try {
+      if (action === "Remove shortcut" && expected !== null) {
+        const accepted = await confirm(
+          `Remove the ${title} shortcut from Steam? Your game and artwork files will stay on disk.`,
+          { title: "Remove Steam shortcut", kind: "warning", okLabel: "Remove shortcut", cancelLabel: "Cancel" }
+        );
+        if (!accepted) return;
+        const result = await commands.removeSteamShortcut(path, expected);
+        if (result.status === "error") throw result.error;
+      } else {
+        const result = await commands.addSteamShortcut(title, path, artworkId(game), expected);
+        if (result.status === "error") throw result.error;
+        const feedback = expected === null
+          ? `Open Steam to see ${title} in your library as a non-Steam game.`
+          : result.data ? "Steam artwork updated." : "Steam artwork is already up to date.";
+        await message(feedback, { title: action });
+      }
+    } catch (error) {
+      await showError(error, "Could not update Steam integration");
+    } finally {
+      setSteamBusy(false);
+      void refreshShortcut();
+    }
+  }
 
   async function launch() {
     if (!available()) return locate();
@@ -103,8 +146,19 @@ export default function InstalledGame(props: { game: DownloadedGame; update: (ga
           <div><dt class={statLabel}>Last played</dt><dd class={statValue}>{formatDate(info.executable_last_opened_date)}</dd></div>
           <div><dt class={statLabel}>Size on disk</dt><dd class={statValue}>{info.executable_disk_size ? formatDiskSize(info.executable_disk_size) : "Unknown"}</dd></div>
         </dl>
-        <Show when={available()}>
-          <Button variant="glass" class={`${glass} ml-auto [@container(max-width:520px)]:ml-0`} onClick={locate} icon={<Settings2 class="size-4" />} label="Change executable" />
+        <Show when={available() || shortcut() != null}>
+          <div class="ml-auto flex flex-wrap gap-2 [@container(max-width:520px)]:ml-0">
+            <Show when={shortcut() != null} fallback={
+              <Button variant="glass" class={glass} disabled={steamBusy() || shortcut.loading} onClick={() => manageSteam("Add to Steam")}
+                icon={<Plus class="size-4" />} label={steamBusy() ? "Adding…" : "Add to Steam"} />
+            }>
+              <div class="w-60 max-w-full">
+                <Dropdown buttonClass={`${glass} w-full`} placeholder="Manage Steam integration"
+                  disabled={steamBusy() || shortcut.loading} list={["Update artwork", "Remove shortcut"]} onListChange={manageSteam} />
+              </div>
+            </Show>
+            <Button variant="glass" class={glass} onClick={locate} icon={<Settings2 class="size-4" />} label="Change executable" />
+          </div>
         </Show>
       </div>
     </header>

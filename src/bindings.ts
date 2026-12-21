@@ -21,6 +21,14 @@ async addGameToCollection(collectionName: string, game: Game) : Promise<Result<n
     else return { error: e  as any, status: "error" };
 }
 },
+async addSteamShortcut(title: string, path: string, id: string, expected: number | null) : Promise<Result<boolean, string>> {
+    try {
+    return { data: await TAURI_INVOKE("add_steam_shortcut", { expected, id, path, title }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 async aria2GlobalStat() : Promise<Result<GlobalStat, Aria2Error>> {
     try {
     return { data: await TAURI_INVOKE("aria2_global_stat"), status: "ok" };
@@ -690,6 +698,14 @@ async removeGameToDownload(gameTitle: string) : Promise<Result<null, string>> {
     else return { error: e  as any, status: "error" };
 }
 },
+async removeSteamShortcut(path: string, expected: number) : Promise<Result<boolean, string>> {
+    try {
+    return { data: await TAURI_INVOKE("remove_steam_shortcut", { expected, path }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
 async resetDnsSettings() : Promise<Result<null, SettingsConfigurationError>> {
     try {
     return { data: await TAURI_INVOKE("reset_dns_settings"), status: "ok" };
@@ -786,6 +802,14 @@ async steamgridSaveKey(apiKey: string) : Promise<Result<null, string>> {
 async steamgridTestKey(apiKey: string | null) : Promise<Result<null, string>> {
     try {
     return { data: await TAURI_INVOKE("steamgrid_test_key", { apiKey }), status: "ok" };
+} catch (e) {
+    if(e instanceof Error) throw e;
+    else return { error: e  as any, status: "error" };
+}
+},
+async steamShortcutId(path: string) : Promise<Result<number | null, string>> {
+    try {
+    return { data: await TAURI_INVOKE("steam_shortcut_id", { path }), status: "ok" };
 } catch (e) {
     if(e instanceof Error) throw e;
     else return { error: e  as any, status: "error" };

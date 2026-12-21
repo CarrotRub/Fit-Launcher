@@ -22,6 +22,44 @@ fn dir_size(path: impl Into<PathBuf>) -> io::Result<u64> {
 
 #[tauri::command]
 #[specta]
+pub async fn steam_shortcut_id(path: String) -> Result<Option<u32>, String> {
+    tauri::async_runtime::spawn_blocking(move || fit_launcher_library::steam::shortcut_id(&path))
+        .await
+        .map_err(|error| error.to_string())?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta]
+pub async fn remove_steam_shortcut(path: String, expected: u32) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        fit_launcher_library::steam::remove_shortcut(&path, expected)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta]
+pub async fn add_steam_shortcut(
+    app: tauri::AppHandle,
+    title: String,
+    path: String,
+    id: String,
+    expected: Option<u32>,
+) -> Result<bool, String> {
+    let artwork = fit_launcher_artwork::library_artwork(app, id).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        fit_launcher_library::steam::add_shortcut(&title, &path, artwork, expected)
+    })
+    .await
+    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+#[specta]
 pub async fn available_game_executables(paths: Vec<String>) -> Vec<String> {
     tauri::async_runtime::spawn_blocking(move || {
         paths
